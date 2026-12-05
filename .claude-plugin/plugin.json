@@ -1,0 +1,21 @@
+{
+  "name": "agent-felucca",
+  "version": "0.1.0",
+  "description": "MIT-licensed C/WASM multi-engine synthesizer, dynamic JS/TS engine SDK, and LAN WAV preview for coding agents.",
+  "author": {
+    "name": "ehartye"
+  },
+  "repository": "https://github.com/ehartye/agent-felucca",
+  "license": "MIT",
+  "keywords": [
+    "audio",
+    "synthesizer",
+    "synth",
+    "wasm",
+    "dsp",
+    "wav",
+    "music",
+    "sequencer",
+    "custom-engine"
+  ]
+}

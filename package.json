@@ -1,0 +1,31 @@
+{
+  "name": "agent-felucca",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "MIT-licensed C/WASM multi-engine synthesizer, dynamic JS/TS engine SDK, and LAN WAV preview for coding agents.",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "felucca": "scripts/felucca.mjs"
+  },
+  "scripts": {
+    "test": "vitest run --exclude tests/toolchain/**",
+    "test:toolchain": "vitest run tests/toolchain",
+    "typecheck": "tsc --noEmit",
+    "wasm:build": "node scripts/build-wasm.mjs",
+    "wasm:verify": "node scripts/verify-wasm.mjs",
+    "setup": "node scripts/setup.js"
+  },
+  "dependencies": {
+    "commander": "15.0.0",
+    "zod": "4.6.5"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.2",
+    "typescript": "7.0.2",
+    "vitest": "5.0.1"
+  }
+}

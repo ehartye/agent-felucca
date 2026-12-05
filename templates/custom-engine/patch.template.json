@@ -1,0 +1,25 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "{{TITLE}} Starter",
+  "engine": "{{ID}}",
+  "preset": "GLASS BELL",
+  "params": {
+    "RATIO": 7,
+    "INDEX": 55,
+    "TONE": 96
+  },
+  "amp": {
+    "attack": 2,
+    "decay": 68,
+    "sustain": 24,
+    "release": 56
+  },
+  "mono": false,
+  "gainDb": 0,
+  "pan": 0,
+  "preview": {
+    "notes": [60, 64, 67, 72],
+    "bpm": 120,
+    "durationSec": 2.0
+  }
+}

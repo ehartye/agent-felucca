@@ -1,0 +1,27 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "Analog Acid Bass",
+  "engine": "ANALOG",
+  "preset": "ACID",
+  "params": {
+    "WAVE": "SAW",
+    "CUT": 52,
+    "RES": 95,
+    "DRV": 40
+  },
+  "amp": {
+    "attack": 2,
+    "decay": 48,
+    "sustain": 24,
+    "release": 22
+  },
+  "filterType": "lp",
+  "fenv": 48,
+  "mono": true,
+  "gainDb": -1.5,
+  "pan": 0,
+  "preview": {
+    "notes": ["C2", "C2", "G2", "Bb2", "C3", "G2", "F2", "Eb2"],
+    "bpm": 124
+  }
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>Felucca — 48 kHz Monitor Deck</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <div class="chassis">
+      <header class="faceplate-header" aria-label="Monitor deck header">
+        <div class="brand-block">
+          <div class="brand-mark" aria-hidden="true">
+            <span class="screw"></span>
+            <span class="brand-code">FL-01</span>
+          </div>
+          <div class="brand-titles">
+            <h1 class="brand-name">FELUCCA</h1>
+            <p class="brand-sub">48 kHz LAN Monitor Deck</p>
+          </div>
+        </div>
+
+        <section class="master-oled" aria-live="polite" aria-label="Playback telemetry">
+          <div class="oled-row oled-row-top">
+            <span class="oled-led" id="master-led" aria-hidden="true"></span>
+            <span class="oled-label" id="master-status">STANDBY</span>
+            <span class="oled-count" id="master-count"><!--__FELUCCA_TRACK_COUNT__--> TRK</span>
+          </div>
+          <div class="oled-row oled-row-main">
+            <span class="oled-now" id="master-now">Select a render to audition</span>
+            <span class="oled-time" id="master-time">00:00 / 00:00</span>
+          </div>
+          <div class="oled-progress" aria-hidden="true">
+            <div class="oled-progress-fill" id="master-progress"></div>
+          </div>
+        </section>
+      </header>
+
+      <nav class="transport-bar" aria-label="Deck controls">
+        <div class="transport-group">
+          <button type="button" class="hw-btn" id="btn-stop-all">
+            <span class="hw-btn-dot" aria-hidden="true"></span>
+            Stop playback
+          </button>
+          <button
+            type="button"
+            class="hw-btn hw-switch"
+            id="btn-loop-all"
+            aria-pressed="false"
+          >
+            <span class="hw-led" aria-hidden="true"></span>
+            <span class="hw-switch-text">Loop all off</span>
+          </button>
+        </div>
+        <div class="transport-group">
+          <button type="button" class="hw-btn hw-btn-subtle" id="btn-reload">
+            Reload tracks
+          </button>
+        </div>
+      </nav>
+
+      <div id="status-banner" class="status-banner" role="alert" hidden></div>
+
+      <main class="deck-grid" id="track-list" aria-label="Rendered audio tracks">
+        <!--__FELUCCA_TRACKS_HTML__-->
+      </main>
+
+      <footer class="faceplate-footer">
+        <span class="footer-etch">AGENT-FELUCCA · PLAIN HTTP LAN · ZERO EXTERNAL ASSETS</span>
+        <span class="footer-screw" aria-hidden="true"></span>
+      </footer>
+    </div>
+
+    <script src="/app.js" defer></script>
+  </body>
+</html>

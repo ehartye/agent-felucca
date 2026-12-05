@@ -1,0 +1,138 @@
+{
+  "schema": "felucca/pattern@1",
+  "name": "Synth Quartet",
+  "bpm": 118,
+  "stepsPerBeat": 4,
+  "swing": 0.15,
+  "loops": 2,
+  "tracks": {
+    "bass": {
+      "engine": "ANALOG",
+      "preset": "ACID",
+      "params": {
+        "CUT": 46,
+        "RES": 82,
+        "DRV": 28
+      },
+      "amp": {
+        "attack": 2,
+        "decay": 44,
+        "sustain": 20,
+        "release": 18
+      },
+      "filterType": "lp",
+      "fenv": 42,
+      "mono": true,
+      "gainDb": -2.5,
+      "pan": 0,
+      "steps": [
+        { "note": "C2", "vel": 110, "gate": 0.8, "accent": true, "locks": { "CUT": 78 } },
+        null,
+        { "note": "C2", "vel": 90, "gate": 0.6 },
+        { "note": "G2", "vel": 96, "gate": 0.7 },
+        { "note": "Eb2", "vel": 104, "gate": 0.85, "locks": { "CUT": 68 } },
+        null,
+        { "note": "F2", "vel": 95, "gate": 0.7 },
+        null,
+        { "note": "G2", "vel": 108, "gate": 0.8, "accent": true, "locks": { "CUT": 88, "RES": 96 } },
+        null,
+        { "note": "F2", "vel": 92, "gate": 0.6 },
+        { "note": "Eb2", "vel": 96, "gate": 0.7 },
+        { "note": "Bb1", "vel": 104, "gate": 0.9 },
+        null,
+        { "note": "G1", "vel": 98, "gate": 0.8 },
+        null
+      ]
+    },
+    "pluck": {
+      "engine": "PHASE",
+      "preset": "BELL",
+      "amp": {
+        "attack": 1,
+        "decay": 36,
+        "sustain": 10,
+        "release": 28
+      },
+      "gainDb": -5,
+      "pan": -0.35,
+      "steps": [
+        null,
+        { "note": "G4", "vel": 84, "gate": 0.6 },
+        null,
+        { "note": "C5", "vel": 92, "gate": 0.6 },
+        null,
+        { "note": "Eb5", "vel": 86, "gate": 0.6 },
+        { "note": "D5", "vel": 82, "gate": 0.5 },
+        null,
+        null,
+        { "note": "G4", "vel": 84, "gate": 0.6 },
+        null,
+        { "note": "Bb4", "vel": 90, "gate": 0.6 },
+        null,
+        { "note": "D5", "vel": 88, "gate": 0.6 },
+        { "note": "C5", "vel": 84, "gate": 0.6 },
+        null
+      ]
+    },
+    "lead": {
+      "engine": "TRIO",
+      "preset": "ARP LEAD",
+      "amp": {
+        "attack": 3,
+        "decay": 48,
+        "sustain": 64,
+        "release": 30
+      },
+      "gainDb": -5.5,
+      "pan": 0.35,
+      "steps": [
+        { "note": "C4", "vel": 96, "gate": 1.6 },
+        null,
+        { "note": "Eb4", "vel": 92, "gate": 1.4 },
+        null,
+        { "note": "G4", "vel": 104, "gate": 2.4, "accent": true },
+        null,
+        null,
+        { "note": "F4", "vel": 90, "gate": 0.9 },
+        { "note": "Eb4", "vel": 94, "gate": 1.6 },
+        null,
+        { "note": "D4", "vel": 92, "gate": 1.6 },
+        null,
+        { "note": "Bb3", "vel": 98, "gate": 2.8 },
+        null,
+        null,
+        null
+      ]
+    },
+    "chords": {
+      "engine": "WHEEL",
+      "preset": "SOFT FLUTE",
+      "amp": {
+        "attack": 12,
+        "decay": 64,
+        "sustain": 92,
+        "release": 40
+      },
+      "gainDb": -7,
+      "pan": 0.1,
+      "steps": [
+        { "notes": ["C4", "Eb4", "G4"], "vel": 82, "gate": 3.6 },
+        null,
+        null,
+        null,
+        { "notes": ["Ab3", "C4", "Eb4"], "vel": 80, "gate": 3.6 },
+        null,
+        null,
+        null,
+        { "notes": ["G3", "Bb3", "D4"], "vel": 82, "gate": 3.6 },
+        null,
+        null,
+        null,
+        { "notes": ["Bb3", "D4", "F4"], "vel": 80, "gate": 3.6 },
+        null,
+        null,
+        null
+      ]
+    }
+  }
+}

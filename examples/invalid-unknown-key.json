@@ -1,0 +1,7 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "Invalid Patch With Unknown Key",
+  "engine": "ANALOG",
+  "preset": "SAW LEAD",
+  "unexpectedKnob": 42
+}

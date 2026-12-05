@@ -1,0 +1,265 @@
+{
+  "sampleRate": 48000,
+  "frames": 28800,
+  "entries": [
+    {
+      "engine": "analog",
+      "presetIndex": 0,
+      "presetName": "SAW LEAD",
+      "sha256": "1d3242b032a5afc57287de50b4c8a4f3197707fed19c74683156fa93fb0f9a67",
+      "peak": 0.235611
+    },
+    {
+      "engine": "analog",
+      "presetIndex": 1,
+      "presetName": "SOFT PAD",
+      "sha256": "4b2c1c7b26394a0a3fb13201fe50efbf03d133ec7bedbf44d90d2a4ee9ef805d",
+      "peak": 0.100586
+    },
+    {
+      "engine": "analog",
+      "presetIndex": 2,
+      "presetName": "SQR BASS",
+      "sha256": "425e7add7b514ed56cb349775664ed2bfa0968204d353d3fb591c9cf781ded8a",
+      "peak": 0.275909
+    },
+    {
+      "engine": "analog",
+      "presetIndex": 3,
+      "presetName": "PWM STR",
+      "sha256": "9afb80a42c26580bb6be4bbcd4b6b0075c79c49399da8a7fb8dd59913e6d479d",
+      "peak": 0.140991
+    },
+    {
+      "engine": "analog",
+      "presetIndex": 4,
+      "presetName": "ACID",
+      "sha256": "87906966955b48f8759f26a443fa1be8a1920b2e6aa8bd1b821489648d718521",
+      "peak": 0.361496
+    },
+    {
+      "engine": "analog",
+      "presetIndex": 5,
+      "presetName": "SINE KEY",
+      "sha256": "95e8f65f2f3631ebd3a0f7e754615a29dfba3d7838e2eb836ac1fdd48a144e0b",
+      "peak": 0.328812
+    },
+    {
+      "engine": "analog",
+      "presetIndex": 6,
+      "presetName": "RAVE",
+      "sha256": "664fc48af453e42001b6997d47a31b6b84b4f413e0f931bd3ed921b4e5c52871",
+      "peak": 0.199646
+    },
+    {
+      "engine": "analog",
+      "presetIndex": 7,
+      "presetName": "SUB BASS",
+      "sha256": "72ce258911292c4ac53b33dccbada7a0ebb6b00594facbd85add3a86db694638",
+      "peak": 0.222229
+    },
+    {
+      "engine": "analog",
+      "presetIndex": 8,
+      "presetName": "PLUCK",
+      "sha256": "624f6499f0f6ee8eee1f1922e6307e247266c8c2c6c331becc4f4b42fc1b1a25",
+      "peak": 0.35321
+    },
+    {
+      "engine": "analog",
+      "presetIndex": 9,
+      "presetName": "BRASS",
+      "sha256": "8486e648f1cac5d6189ae00b38d3ed29c522c49c840b8f1ba6097f24269510c5",
+      "peak": 0.320404
+    },
+    {
+      "engine": "analog",
+      "presetIndex": 10,
+      "presetName": "WIND",
+      "sha256": "8cf432469de31be8980c8f8c0c3935b9635ca8910dc5d3528123cf8644394b14",
+      "peak": 0.37381
+    },
+    {
+      "engine": "analog",
+      "presetIndex": 11,
+      "presetName": "STRINGS",
+      "sha256": "a97f60893eac222fcf724b8ab58c50c7f97d03fac17abc5296111196968ba61d",
+      "peak": 0.151794
+    },
+    {
+      "engine": "phase",
+      "presetIndex": 0,
+      "presetName": "BRASS",
+      "sha256": "a5889665df8a20055759c2af3967b174659176038277627f8f19895e0bd94e33",
+      "peak": 0.638367
+    },
+    {
+      "engine": "phase",
+      "presetIndex": 1,
+      "presetName": "ORGAN",
+      "sha256": "41bf11287ed307e468e245487650aa879acc1edd6fdaa4e732ad5ae212843f02",
+      "peak": 0.787033
+    },
+    {
+      "engine": "phase",
+      "presetIndex": 2,
+      "presetName": "STRING",
+      "sha256": "1ca8943a146bcfc7d10ad565d65cfcd541859c8be7abc4c9e6d3ed6d7aeff98d",
+      "peak": 0.678055
+    },
+    {
+      "engine": "phase",
+      "presetIndex": 3,
+      "presetName": "RESO",
+      "sha256": "ed2c11b694dbb593d07b20d0fd3000c8ebb4fbf271a1127cd0f51542b36a5f06",
+      "peak": 0.235657
+    },
+    {
+      "engine": "phase",
+      "presetIndex": 4,
+      "presetName": "BELL",
+      "sha256": "33e7f81c1b26b705904afd4a1ea21a228314977035f729da8a4a54cb1be5b8b2",
+      "peak": 0.264267
+    },
+    {
+      "engine": "phase",
+      "presetIndex": 5,
+      "presetName": "WIRE",
+      "sha256": "b03b8cd323fedf94da50f666eebde254e0ffe248ee43d53fe98ef71a4f35b781",
+      "peak": 0.501862
+    },
+    {
+      "engine": "lofi",
+      "presetIndex": 0,
+      "presetName": "PULSE LD",
+      "sha256": "043342f81a253bdde15bece44ee0f3d3b19b60d28f47a53c72f3e1f107d45577",
+      "peak": 0.237877
+    },
+    {
+      "engine": "lofi",
+      "presetIndex": 1,
+      "presetName": "WAVE BASS",
+      "sha256": "3aa7a326cbf0ff44086c339230dd778b4f58c434d9ba24d0f27abbed097b2a58",
+      "peak": 0.152519
+    },
+    {
+      "engine": "lofi",
+      "presetIndex": 2,
+      "presetName": "ARP 8BIT",
+      "sha256": "5d3ef4e432e7647c2ce6cd1faaafd079c8767659f1add5f6043ae9bb03a753e9",
+      "peak": 0.332481
+    },
+    {
+      "engine": "lofi",
+      "presetIndex": 3,
+      "presetName": "WAVE LEAD",
+      "sha256": "38a77b7cd9e2b2c573258c68ed518fbdf4d1e33be04ce15e9becfbc58767d112",
+      "peak": 0.157883
+    },
+    {
+      "engine": "lofi",
+      "presetIndex": 4,
+      "presetName": "STEP LEAD",
+      "sha256": "3f41a19e63ceddd67017003477a1b8c904ae61e8069b46c87320770ae6ee1a1a",
+      "peak": 0.237816
+    },
+    {
+      "engine": "trio",
+      "presetIndex": 0,
+      "presetName": "FAT BASS",
+      "sha256": "4694d4f7d1c108d6708daf576b0bd1f34db059a52ba953096c2c7268fa6d6758",
+      "peak": 0.227097
+    },
+    {
+      "engine": "trio",
+      "presetIndex": 1,
+      "presetName": "ARP LEAD",
+      "sha256": "8835c806abfed9bb98180926db69b258677843669f1b84c6bbb0a7f181e99dde",
+      "peak": 0.439621
+    },
+    {
+      "engine": "trio",
+      "presetIndex": 2,
+      "presetName": "SYNC LEAD",
+      "sha256": "bfc3a14fd935cb00d6519e4526b15d9316aac05588434f9cb623d159a0f69b54",
+      "peak": 0.272079
+    },
+    {
+      "engine": "trio",
+      "presetIndex": 3,
+      "presetName": "RING BELL",
+      "sha256": "8f3993dacf72bfaa9002729835cdb38f9d1889d7e1f21883d3415088b0af920e",
+      "peak": 0.195709
+    },
+    {
+      "engine": "trio",
+      "presetIndex": 4,
+      "presetName": "CHIP CHOIR",
+      "sha256": "06a53c218ea63c8a0bc6358bc609f3b7086063b61d15f3ff5ef1aff827005240",
+      "peak": 0.184189
+    },
+    {
+      "engine": "wheel",
+      "presetIndex": 0,
+      "presetName": "FULL ORGAN",
+      "sha256": "24f132cad41ecf0c739ab7567331c0e258718f71a1d177f131e80da0337ab26a",
+      "peak": 0.551025
+    },
+    {
+      "engine": "wheel",
+      "presetIndex": 1,
+      "presetName": "JAZZ PERC",
+      "sha256": "7434ea2391b112f8568c1a06664e1a1c0431a39b509325149ec1f95aad2ced61",
+      "peak": 0.376541
+    },
+    {
+      "engine": "wheel",
+      "presetIndex": 2,
+      "presetName": "GOSPEL",
+      "sha256": "253fe6ce70736346bdfbc976a783577d1a702500ca2ea65ae86d9ea05a9ff0fc",
+      "peak": 0.421463
+    },
+    {
+      "engine": "wheel",
+      "presetIndex": 3,
+      "presetName": "SOFT FLUTE",
+      "sha256": "c639f55c707273430b78c0a3dce93c8ff94d57d13334a72978e7fc9d845fc8a6",
+      "peak": 0.242264
+    },
+    {
+      "engine": "wheel",
+      "presetIndex": 4,
+      "presetName": "ROCK DRIVE",
+      "sha256": "fef47fc9c6d62c2ceab09bf209736d34a497612654cd4b579c69475116bc07d1",
+      "peak": 0.454239
+    },
+    {
+      "engine": "noise",
+      "presetIndex": 0,
+      "presetName": "WIND",
+      "sha256": "fe4386b3b38bfb222a3c21b2f95582f24a1fa1891ea004986d7eeaf534883b6d",
+      "peak": 0.039604
+    },
+    {
+      "engine": "noise",
+      "presetIndex": 1,
+      "presetName": "RAIN",
+      "sha256": "f1b0d2c730d4ca76e523ac61cb0d1ccf382de1fc4c6615025f9302cb281431e9",
+      "peak": 0.358368
+    },
+    {
+      "engine": "noise",
+      "presetIndex": 2,
+      "presetName": "ARCADE",
+      "sha256": "a6a3e983a6408eaaae5e7d734879ca4ebc88800ed3e154cbdcd10687c67adb3c",
+      "peak": 0.184875
+    },
+    {
+      "engine": "noise",
+      "presetIndex": 3,
+      "presetName": "METAL",
+      "sha256": "fde23e7583a5b32f353c90dc11b49f64206758b7ae87dedceb0debeadf74dca4",
+      "peak": 0.20652
+    }
+  ]
+}

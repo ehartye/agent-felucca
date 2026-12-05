@@ -1,0 +1,16 @@
+{
+  "name": "agent-felucca",
+  "description": "Local marketplace for the agent-felucca plugin",
+  "owner": {
+    "name": "ehartye"
+  },
+  "plugins": [
+    {
+      "name": "agent-felucca",
+      "description": "MIT-licensed C/WASM multi-engine synthesizer, dynamic JS/TS engine SDK, and LAN WAV preview for coding agents.",
+      "version": "0.1.0",
+      "source": "./",
+      "license": "MIT"
+    }
+  ]
+}
