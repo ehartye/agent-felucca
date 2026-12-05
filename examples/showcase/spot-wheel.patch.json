@@ -1,0 +1,19 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "WHEEL — Tonewheel Rotary",
+  "engine": "WHEEL",
+  "preset": "JAZZ PERC",
+  "params": {
+    "REG": "GOSPL",
+    "PERC": "3RD",
+    "CLICK": 72,
+    "DRV": 34,
+    "ROTR": "FAST"
+  },
+  "amp": { "attack": 3, "decay": 54, "sustain": 86, "release": 34 },
+  "gainDb": 2,
+  "preview": {
+    "notes": ["C4", "E4", "G4", "Bb4", "C5", "G4", "F4", "C4"],
+    "bpm": 108
+  }
+}

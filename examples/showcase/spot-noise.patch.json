@@ -1,0 +1,20 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "NOISE — Metallic Resonator",
+  "engine": "NOISE",
+  "preset": "METAL",
+  "params": {
+    "MODE": "META",
+    "COLR": 86,
+    "FREQ": 84,
+    "RES": 88,
+    "TRK": 96,
+    "CLK": 34
+  },
+  "amp": { "attack": 0, "decay": 46, "sustain": 24, "release": 28 },
+  "gainDb": 10,
+  "preview": {
+    "notes": ["C4", "G4", "D5", "F4", "A4", "C5", "E4", "B4"],
+    "bpm": 128
+  }
+}

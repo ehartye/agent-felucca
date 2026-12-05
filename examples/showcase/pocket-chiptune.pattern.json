@@ -1,0 +1,138 @@
+{
+  "schema": "felucca/pattern@1",
+  "name": "Pocket Chiptune",
+  "bpm": 134,
+  "stepsPerBeat": 4,
+  "swing": 0.04,
+  "loops": 2,
+  "tracks": {
+    "lead": {
+      "engine": "LOFI",
+      "preset": "PULSE LD",
+      "params": {
+        "CHIP": "8BIT",
+        "WAVE": "PLS",
+        "DUTY": 38,
+        "VIB": 26
+      },
+      "amp": {
+        "attack": 0,
+        "decay": 36,
+        "sustain": 72,
+        "release": 14
+      },
+      "mono": true,
+      "gainDb": -3.5,
+      "pan": -0.22,
+      "steps": [
+        { "note": "D5", "vel": 104, "gate": 0.85 },
+        { "note": "F5", "vel": 96, "gate": 0.75 },
+        { "note": "A5", "vel": 110, "gate": 1.4, "accent": true },
+        null,
+        { "note": "G5", "vel": 100, "gate": 0.85 },
+        { "note": "F5", "vel": 94, "gate": 0.75 },
+        { "note": "E5", "vel": 102, "gate": 1.4 },
+        null,
+        { "note": "C5", "vel": 98, "gate": 0.85 },
+        { "note": "E5", "vel": 96, "gate": 0.75 },
+        { "note": "G5", "vel": 112, "gate": 1.5, "accent": true, "locks": { "DUTY": 72 } },
+        null,
+        { "note": "F5", "vel": 100, "gate": 0.8 },
+        { "note": "E5", "vel": 94, "gate": 0.8 },
+        { "note": "D5", "vel": 106, "gate": 1.6 },
+        null
+      ]
+    },
+    "bass": {
+      "engine": "LOFI",
+      "preset": "WAVE BASS",
+      "amp": {
+        "attack": 0,
+        "decay": 30,
+        "sustain": 58,
+        "release": 10
+      },
+      "mono": true,
+      "gainDb": -2.5,
+      "pan": 0,
+      "steps": [
+        { "note": "D2", "vel": 110, "gate": 0.8 },
+        { "note": "D3", "vel": 88, "gate": 0.5 },
+        { "note": "D2", "vel": 100, "gate": 0.7 },
+        { "note": "A2", "vel": 94, "gate": 0.6 },
+        { "note": "Bb1", "vel": 108, "gate": 0.8 },
+        { "note": "Bb2", "vel": 86, "gate": 0.5 },
+        { "note": "Bb1", "vel": 98, "gate": 0.7 },
+        { "note": "F2", "vel": 92, "gate": 0.6 },
+        { "note": "C2", "vel": 108, "gate": 0.8 },
+        { "note": "C3", "vel": 88, "gate": 0.5 },
+        { "note": "C2", "vel": 98, "gate": 0.7 },
+        { "note": "G2", "vel": 94, "gate": 0.6 },
+        { "note": "A1", "vel": 110, "gate": 0.85 },
+        { "note": "A2", "vel": 90, "gate": 0.55 },
+        { "note": "C2", "vel": 102, "gate": 0.75 },
+        { "note": "C#2", "vel": 96, "gate": 0.65 }
+      ]
+    },
+    "arp": {
+      "engine": "TRIO",
+      "preset": "CHIP CHOIR",
+      "amp": {
+        "attack": 1,
+        "decay": 26,
+        "sustain": 42,
+        "release": 14
+      },
+      "gainDb": -6,
+      "pan": 0.34,
+      "steps": [
+        { "notes": ["D4", "F4", "A4"], "vel": 84, "gate": 1.6 },
+        null,
+        { "note": "A4", "vel": 76, "gate": 0.6 },
+        { "note": "F4", "vel": 74, "gate": 0.6 },
+        { "notes": ["Bb3", "D4", "F4"], "vel": 84, "gate": 1.6 },
+        null,
+        { "note": "F4", "vel": 76, "gate": 0.6 },
+        { "note": "D4", "vel": 74, "gate": 0.6 },
+        { "notes": ["C4", "E4", "G4"], "vel": 84, "gate": 1.6 },
+        null,
+        { "note": "G4", "vel": 76, "gate": 0.6 },
+        { "note": "E4", "vel": 74, "gate": 0.6 },
+        { "notes": ["A3", "C#4", "E4"], "vel": 86, "gate": 2.4 },
+        null,
+        null,
+        null
+      ]
+    },
+    "drums": {
+      "engine": "NOISE",
+      "preset": "ARCADE",
+      "amp": {
+        "attack": 0,
+        "decay": 12,
+        "sustain": 0,
+        "release": 8
+      },
+      "gainDb": -5.5,
+      "pan": 0.14,
+      "steps": [
+        { "note": "C3", "vel": 102, "gate": 0.4, "locks": { "FREQ": 42, "RES": 64 } },
+        null,
+        { "note": "C5", "vel": 72, "gate": 0.25, "locks": { "FREQ": 116 } },
+        null,
+        { "note": "G4", "vel": 112, "gate": 0.5, "accent": true, "locks": { "FREQ": 82, "CLK": 40 } },
+        null,
+        { "note": "C5", "vel": 78, "gate": 0.25, "locks": { "FREQ": 118 } },
+        null,
+        { "note": "C3", "vel": 102, "gate": 0.4, "locks": { "FREQ": 42, "RES": 64 } },
+        { "note": "C5", "vel": 64, "gate": 0.2, "locks": { "FREQ": 114 } },
+        { "note": "C5", "vel": 76, "gate": 0.25, "locks": { "FREQ": 118 } },
+        null,
+        { "note": "G4", "vel": 114, "gate": 0.55, "accent": true, "locks": { "FREQ": 80, "CLK": 44 } },
+        null,
+        { "note": "D5", "vel": 84, "gate": 0.3, "locks": { "FREQ": 122 } },
+        { "note": "G4", "vel": 92, "gate": 0.3, "locks": { "FREQ": 90 } }
+      ]
+    }
+  }
+}

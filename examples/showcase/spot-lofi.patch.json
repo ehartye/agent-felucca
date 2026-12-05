@@ -1,0 +1,19 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "LOFI — 4-Bit Chip Arp",
+  "engine": "LOFI",
+  "preset": "ARP 8BIT",
+  "params": {
+    "CHIP": "4BIT",
+    "WAVE": "PLS",
+    "DUTY": 44,
+    "ARP": "MIN",
+    "TONE": 96
+  },
+  "amp": { "attack": 0, "decay": 34, "sustain": 68, "release": 14 },
+  "gainDb": 2,
+  "preview": {
+    "notes": ["A4", "C5", "E5", "G5", "A5", "G5", "E5", "C5"],
+    "bpm": 136
+  }
+}

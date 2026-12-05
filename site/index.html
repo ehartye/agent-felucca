@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>agent-felucca — MIT WASM Multi-Engine Synth Showcase</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23161b21'/%3E%3Cpath d='M5 20 L10 10 L15 22 L21 9 L27 18' stroke='%23f3b843' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+    />
+    <meta
+      name="description"
+      content="Listen to multi-track 48 kHz renders and play the 6-engine MIT Felucca-Engines WebAssembly synthesizer live in your browser."
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="chassis">
+      <!-- Faceplate Hero -->
+      <header class="faceplate-hero" aria-label="Agent Felucca showcase header">
+        <div class="hero-identity">
+          <div class="model-row">
+            <span class="screw" aria-hidden="true"></span>
+            <span class="model-badge">FL-01 · MIT LICENSE</span>
+            <span class="spec-pill">61 KB WASM · 0 IMPORTS · 48 KHZ</span>
+          </div>
+          <h1 class="hero-title">AGENT-FELUCCA</h1>
+          <p class="hero-lead">
+            A deterministic 6-engine WebAssembly synthesizer and dynamic Float32 JS/TS engine SDK
+            for coding agents — built on Hügelton Instruments&rsquo; MIT
+            <code>Felucca-Engines</code> with a zero-ffmpeg 48 kHz WAV handoff to
+            <code>agent-beeps</code>.
+          </p>
+          <div class="hero-actions">
+            <a class="hw-btn hw-btn-primary" href="#patch-lab">Play live WASM synth</a>
+            <a class="hw-btn" href="#patterns">Hear 4-track patterns</a>
+            <a
+              class="hw-btn hw-btn-subtle"
+              href="https://github.com/ehartye/agent-felucca"
+              rel="noopener noreferrer"
+              >GitHub repository</a
+            >
+          </div>
+        </div>
+
+        <aside class="spec-plate" aria-label="Architecture summary">
+          <div class="spec-row">
+            <span class="spec-key">DSP CORE</span>
+            <span class="spec-val">6 C/WASM engines · 37 presets</span>
+          </div>
+          <div class="spec-row">
+            <span class="spec-key">CUSTOM SDK</span>
+            <span class="spec-val">Dynamic Float32 JS/TS · zero C compiler</span>
+          </div>
+          <div class="spec-row">
+            <span class="spec-key">AUDIO OUTPUT</span>
+            <span class="spec-val">48 kHz stereo WAV · &minus;1.0 dBFS soft-clip</span>
+          </div>
+          <div class="spec-row">
+            <span class="spec-key">RUNTIME</span>
+            <span class="spec-val">Pure Node &ge; 24 · zero Chromium / ffmpeg</span>
+          </div>
+        </aside>
+      </header>
+
+      <!-- Sticky Master OLED Oscilloscope & Transport -->
+      <section class="master-console" aria-label="Master oscilloscope and playback transport">
+        <div class="oled-bay">
+          <div class="oled-meta-bar">
+            <span class="oled-led" id="master-led" aria-hidden="true"></span>
+            <span class="oled-state" id="master-state">STANDBY</span>
+            <span class="oled-title" id="master-title">Select a pattern or trigger the Patch Lab</span>
+            <span class="oled-clock" id="master-clock">00:00 / 00:00</span>
+          </div>
+          <canvas
+            id="master-scope"
+            class="oled-scope"
+            width="920"
+            height="84"
+            aria-label="Live oscilloscope and frequency spectrum"
+          ></canvas>
+        </div>
+
+        <div class="console-controls">
+          <button type="button" class="hw-btn hw-btn-primary" id="btn-stop">Stop</button>
+          <button
+            type="button"
+            class="hw-btn hw-switch"
+            id="btn-scope-mode"
+            aria-pressed="false"
+            title="Switch between waveform oscilloscope and FFT spectrum"
+          >
+            <span class="hw-led" aria-hidden="true"></span>
+            <span id="scope-mode-label">Scope + FFT</span>
+          </button>
+          <label class="volume-control" for="master-volume">
+            <span class="control-micro">VOL</span>
+            <input id="master-volume" type="range" min="0" max="100" value="85" />
+          </label>
+        </div>
+      </section>
+
+      <div id="global-status" class="status-banner" role="alert" hidden></div>
+
+      <!-- SECTION 1: LIVE BROWSER WASM PATCH LAB -->
+      <section id="patch-lab" class="panel-section" aria-labelledby="lab-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">LIVE IN-BROWSER SYNTHESIS · REAL <code>runtime/wasm/felucca.wasm</code></p>
+            <h2 id="lab-heading" class="section-title">6-Engine WASM Patch Lab</h2>
+          </div>
+          <p class="section-note">
+            Every sound below is synthesized locally in your browser by the exact same 61 KB,
+            zero-import WebAssembly binary that powers the CLI. Change mode parameters like
+            <code>ANALOG &rarr; WAVE</code> or <code>NOISE &rarr; MODE</code> to watch dynamic
+            knob labels update live from C metadata.
+          </p>
+        </div>
+
+        <div class="lab-shell">
+          <!-- Engine & Preset Selector Bar -->
+          <div class="lab-toolbar">
+            <div class="engine-tabs" id="lab-engine-tabs" role="tablist" aria-label="Synthesizer engines"></div>
+            <div class="preset-picker">
+              <label class="control-micro" for="lab-preset-select">FACTORY PRESET</label>
+              <select id="lab-preset-select" class="hw-select"></select>
+            </div>
+          </div>
+
+          <!-- Audition Motifs & Mini Keyboard -->
+          <div class="lab-play-strip">
+            <div class="motif-group" role="group" aria-label="Quick audition riffs">
+              <span class="control-micro">AUDITION RIFF</span>
+              <button type="button" class="hw-btn hw-btn-primary" data-motif="acid">Acid Line</button>
+              <button type="button" class="hw-btn" data-motif="arp">Arp Run</button>
+              <button type="button" class="hw-btn" data-motif="chord">Chord Pad</button>
+              <button type="button" class="hw-btn" data-motif="note">Middle C</button>
+            </div>
+            <div class="lab-readout" id="lab-telemetry">
+              <span>WASM READY</span>
+              <span id="lab-render-ms">-- ms</span>
+              <span id="lab-peak-db">PK -- dB</span>
+            </div>
+          </div>
+
+          <div class="keyboard-wrap">
+            <div class="mini-keyboard" id="lab-keyboard" role="group" aria-label="One-octave keyboard C4 to C5"></div>
+            <p class="keyboard-hint">Click keys or use computer keys A&ndash;K (W, E, T, Y, U for sharps) to play notes live.</p>
+          </div>
+
+          <!-- 8 Dynamic Engine Parameters -->
+          <div class="knob-section">
+            <div class="subsection-bar">
+              <span class="control-micro">DYNAMIC ENGINE PARAMETERS (E0&ndash;E7)</span>
+              <span class="control-hint" id="lab-engine-summary">Loading WASM engine metadata&hellip;</span>
+            </div>
+            <div class="param-grid" id="lab-param-grid"></div>
+          </div>
+
+          <!-- Amp ADSR + Filter + Voice Mode -->
+          <div class="voice-controls">
+            <div class="voice-group">
+              <span class="control-micro">AMP ENVELOPE</span>
+              <div class="mini-slider-row" id="lab-amp-grid"></div>
+            </div>
+            <div class="voice-group">
+              <span class="control-micro">FILTER &amp; VOICE</span>
+              <div class="mini-slider-row" id="lab-voice-grid"></div>
+            </div>
+          </div>
+
+          <!-- Live Patch JSON + Export -->
+          <details class="code-drawer" open>
+            <summary class="code-drawer-summary">
+              <span>Live <code>felucca/patch@1</code> JSON</span>
+              <span class="drawer-actions">
+                <button type="button" class="hw-btn hw-btn-sm" id="btn-copy-patch">Copy JSON</button>
+                <button type="button" class="hw-btn hw-btn-sm" id="btn-download-patch">Download .patch.json</button>
+                <button type="button" class="hw-btn hw-btn-sm" id="btn-download-wav">Download 48 kHz .wav</button>
+              </span>
+            </summary>
+            <pre class="json-code" id="lab-patch-json"></pre>
+          </details>
+        </div>
+      </section>
+
+      <!-- SECTION 2: MULTI-TRACK PATTERNS + CUSTOM JS ENGINE -->
+      <section id="patterns" class="panel-section" aria-labelledby="patterns-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">PRE-RENDERED FROM REAL REPO RECIPES · 48 KHZ STEREO WAV</p>
+            <h2 id="patterns-heading" class="section-title">Multi-Track Patterns &amp; Custom JS Engine</h2>
+          </div>
+          <p class="section-note">
+            Every track below was rendered deterministically at build time by <code>felucca render</code>
+            from editable JSON files in <code>examples/</code>. Click any waveform to seek, or open
+            the recipe drawer to inspect the exact pattern and CLI command.
+          </p>
+        </div>
+
+        <div class="showcase-grid" id="pattern-grid" aria-live="polite"></div>
+      </section>
+
+      <!-- SECTION 3: 6 ENGINE SPOTLIGHTS -->
+      <section id="spotlights" class="panel-section" aria-labelledby="spotlights-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">SINGLE-ENGINE CHARACTER DEMOS</p>
+            <h2 id="spotlights-heading" class="section-title">Six Built-In MIT Engines</h2>
+          </div>
+          <p class="section-note">
+            Focused 2-second motifs isolating each engine&rsquo;s voice. Click
+            <strong>Load in Patch Lab</strong> on any card to tweak that engine live above.
+          </p>
+        </div>
+
+        <div class="spotlight-grid" id="spotlight-grid" aria-live="polite"></div>
+      </section>
+
+      <!-- SECTION 4: LOCAL WORKFLOW BOUNDARY -->
+      <section id="workflow" class="panel-section" aria-labelledby="workflow-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">LOCAL CLI &amp; AGENT WORKFLOW</p>
+            <h2 id="workflow-heading" class="section-title">Run Locally &amp; Extend with JS/TS</h2>
+          </div>
+          <p class="section-note">
+            This GitHub Pages site is static &mdash; filesystem rendering, DSP verification,
+            <code>agent-beeps</code> analysis, and LAN preview run locally with Node &ge; 24.
+          </p>
+        </div>
+
+        <div class="command-grid">
+          <article class="cmd-card">
+            <h3>1. Render a 4-track pattern + manifest</h3>
+            <pre class="cmd-code"><code>node scripts/felucca.mjs render examples/synth-quartet.pattern.json --out quartet.wav --manifest</code></pre>
+          </article>
+          <article class="cmd-card">
+            <h3>2. Scaffold &amp; verify a custom Float32 JS engine</h3>
+            <pre class="cmd-code"><code>node scripts/felucca.mjs engine new crystal-bell --dir ./engines
+node scripts/felucca.mjs engine check ./engines/crystal-bell.engine.mjs</code></pre>
+          </article>
+          <article class="cmd-card">
+            <h3>3. Hand off 48 kHz WAV straight to <code>agent-beeps</code></h3>
+            <pre class="cmd-code"><code>beeps analyze quartet.wav
+beeps look quartet.wav</code></pre>
+          </article>
+          <article class="cmd-card">
+            <h3>4. Audition renders over plain-HTTP LAN</h3>
+            <pre class="cmd-code"><code>node scripts/felucca.mjs preview ./renders</code></pre>
+          </article>
+        </div>
+      </section>
+
+      <footer class="faceplate-footer">
+        <span>AGENT-FELUCCA · MIT LICENSE · POWERED BY HÜGELTON FELUCCA-ENGINES (MIT)</span>
+        <span>STATIC GITHUB PAGES SHOWCASE · ZERO EXTERNAL CDN ASSETS</span>
+      </footer>
+    </div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

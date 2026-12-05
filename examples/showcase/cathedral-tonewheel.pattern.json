@@ -1,0 +1,135 @@
+{
+  "schema": "felucca/pattern@1",
+  "name": "Cathedral Tonewheel",
+  "bpm": 96,
+  "stepsPerBeat": 4,
+  "swing": 0.18,
+  "loops": 2,
+  "tracks": {
+    "organ": {
+      "engine": "WHEEL",
+      "preset": "GOSPEL",
+      "params": {
+        "ROTR": "SLOW",
+        "DRV": 26
+      },
+      "amp": {
+        "attack": 6,
+        "decay": 58,
+        "sustain": 94,
+        "release": 36
+      },
+      "gainDb": -5,
+      "pan": -0.25,
+      "steps": [
+        { "notes": ["Eb3", "G3", "Bb3", "D4"], "vel": 90, "gate": 3.6 },
+        null,
+        null,
+        null,
+        { "notes": ["C3", "G3", "Bb3", "Eb4"], "vel": 88, "gate": 3.6 },
+        null,
+        null,
+        null,
+        { "notes": ["Ab2", "Eb3", "G3", "C4"], "vel": 92, "gate": 3.6, "locks": { "ROTR": "FAST" } },
+        null,
+        null,
+        null,
+        { "notes": ["Bb2", "F3", "Ab3", "D4"], "vel": 94, "gate": 3.6, "locks": { "ROTR": "FAST" } },
+        null,
+        null,
+        null
+      ]
+    },
+    "melody": {
+      "engine": "WHEEL",
+      "preset": "JAZZ PERC",
+      "amp": {
+        "attack": 2,
+        "decay": 42,
+        "sustain": 70,
+        "release": 26
+      },
+      "gainDb": -4.5,
+      "pan": 0.3,
+      "steps": [
+        null,
+        { "note": "G4", "vel": 92, "gate": 1.2 },
+        null,
+        { "note": "Bb4", "vel": 98, "gate": 1.6 },
+        null,
+        { "note": "C5", "vel": 102, "gate": 1.8, "accent": true },
+        null,
+        { "note": "Bb4", "vel": 88, "gate": 0.9 },
+        { "note": "G4", "vel": 94, "gate": 1.6 },
+        null,
+        { "note": "F4", "vel": 90, "gate": 1.4 },
+        null,
+        { "note": "G4", "vel": 96, "gate": 1.5 },
+        null,
+        { "note": "D4", "vel": 88, "gate": 1.8 },
+        null
+      ]
+    },
+    "chime": {
+      "engine": "PHASE",
+      "preset": "RESO",
+      "amp": {
+        "attack": 1,
+        "decay": 40,
+        "sustain": 18,
+        "release": 34
+      },
+      "gainDb": -7,
+      "pan": 0.45,
+      "steps": [
+        { "note": "Bb5", "vel": 76, "gate": 0.8 },
+        null,
+        null,
+        null,
+        { "note": "G5", "vel": 74, "gate": 0.8 },
+        null,
+        null,
+        { "note": "F5", "vel": 78, "gate": 0.8 },
+        { "note": "Eb5", "vel": 80, "gate": 0.9 },
+        null,
+        null,
+        null,
+        { "note": "D5", "vel": 78, "gate": 0.9 },
+        null,
+        { "note": "F5", "vel": 82, "gate": 1.1 },
+        null
+      ]
+    },
+    "bass": {
+      "engine": "ANALOG",
+      "preset": "SUB BASS",
+      "amp": {
+        "attack": 4,
+        "decay": 52,
+        "sustain": 80,
+        "release": 28
+      },
+      "mono": true,
+      "gainDb": -4,
+      "pan": 0,
+      "steps": [
+        { "note": "Eb2", "vel": 102, "gate": 3.4 },
+        null,
+        null,
+        null,
+        { "note": "C2", "vel": 98, "gate": 3.4 },
+        null,
+        null,
+        null,
+        { "note": "Ab1", "vel": 100, "gate": 3.4 },
+        null,
+        null,
+        null,
+        { "note": "Bb1", "vel": 104, "gate": 3.4 },
+        null,
+        null,
+        null
+      ]
+    }
+  }
+}

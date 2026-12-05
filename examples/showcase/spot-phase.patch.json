@@ -1,0 +1,18 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "PHASE — Resonant PD Bell",
+  "engine": "PHASE",
+  "preset": "RESO",
+  "params": {
+    "WAVE": "RSAW",
+    "DCW": 88,
+    "ENV": 74,
+    "FOLD": 28
+  },
+  "amp": { "attack": 1, "decay": 48, "sustain": 22, "release": 36 },
+  "gainDb": 2,
+  "preview": {
+    "notes": ["D4", "A4", "F5", "E5", "C5", "A4", "G4", "D5"],
+    "bpm": 116
+  }
+}

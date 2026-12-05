@@ -8,6 +8,9 @@ Initial release of `agent-felucca`: a standalone MIT-licensed C/WASM 6-engine sy
 
 `agent-felucca` gives coding agents a deterministic, offline 48 kHz multi-engine synthesizer that runs directly in Node 24 — zero Chromium, zero FFmpeg, zero Docker or C compiler required at runtime.
 
+**[Live Interactive Showcase & Browser WASM Patch Lab →](https://ehartye.github.io/agent-felucca/)**  
+Listen to pre-rendered 4-track patterns and custom Float32 JS engine demos, or play all 6 MIT `Felucca-Engines` (37 presets + live dynamic parameter metadata) directly in your browser via the exact same 61 KB `felucca.wasm` binary.
+
 ## Features
 
 - **Six MIT `Felucca-Engines` at 48 kHz** compiled into a prebuilt standalone zero-import WebAssembly binary (`runtime/wasm/felucca.wasm`):

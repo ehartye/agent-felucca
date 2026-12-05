@@ -1,0 +1,21 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "ANALOG — Sync Lead",
+  "engine": "ANALOG",
+  "preset": "ACID",
+  "params": {
+    "WAVE": "SYNC",
+    "CUT": 74,
+    "RES": 78,
+    "DRV": 38
+  },
+  "amp": { "attack": 1, "decay": 42, "sustain": 24, "release": 22 },
+  "filterType": "lp",
+  "fenv": 46,
+  "mono": true,
+  "gainDb": 2,
+  "preview": {
+    "notes": ["C3", "G3", "Bb3", "C4", "Eb4", "C4", "G3", "Bb3"],
+    "bpm": 124
+  }
+}

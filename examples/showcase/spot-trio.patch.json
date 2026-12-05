@@ -1,0 +1,20 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "TRIO — 3-Osc Hard Sync",
+  "engine": "TRIO",
+  "preset": "SYNC LEAD",
+  "params": {
+    "WAVE": "SYNC3",
+    "INT2": 7,
+    "INT3": 12,
+    "DTN": 14,
+    "CUT": 88,
+    "RES": 44
+  },
+  "amp": { "attack": 2, "decay": 46, "sustain": 62, "release": 26 },
+  "gainDb": 2,
+  "preview": {
+    "notes": ["E3", "B3", "E4", "G4", "F#4", "D4", "B3", "E4"],
+    "bpm": 120
+  }
+}
