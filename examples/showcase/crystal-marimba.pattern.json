@@ -1,0 +1,95 @@
+{
+  "schema": "felucca/pattern@1",
+  "name": "Crystal Marimba + WASM Trio",
+  "bpm": 112,
+  "stepsPerBeat": 4,
+  "swing": 0.1,
+  "loops": 2,
+  "tracks": {
+    "marimba": {
+      "engine": "crystal-marimba",
+      "preset": "CRYSTAL",
+      "gainDb": 1,
+      "pan": -0.1,
+      "steps": [
+        { "note": "G4", "vel": 104, "gate": 0.9 },
+        { "note": "B4", "vel": 94, "gate": 0.8 },
+        { "note": "D5", "vel": 110, "gate": 1.2, "accent": true },
+        { "note": "F#5", "vel": 98, "gate": 0.9 },
+        { "note": "E5", "vel": 106, "gate": 1.1, "locks": { "BAR": "WOOD", "MALLET": 78 } },
+        null,
+        { "note": "D5", "vel": 96, "gate": 0.85 },
+        { "note": "B4", "vel": 92, "gate": 0.85 },
+        { "note": "A4", "vel": 104, "gate": 0.95 },
+        { "note": "C5", "vel": 94, "gate": 0.85 },
+        { "note": "E5", "vel": 112, "gate": 1.25, "accent": true, "locks": { "SHIMMER": 68 } },
+        { "note": "G5", "vel": 100, "gate": 0.95 },
+        { "note": "F#5", "vel": 106, "gate": 1.2 },
+        null,
+        { "note": "D5", "vel": 98, "gate": 0.9 },
+        { "note": "A4", "vel": 90, "gate": 0.85 }
+      ]
+    },
+    "sub": {
+      "engine": "ANALOG",
+      "preset": "SUB BASS",
+      "amp": {
+        "attack": 3,
+        "decay": 48,
+        "sustain": 76,
+        "release": 24
+      },
+      "mono": true,
+      "gainDb": -4,
+      "pan": 0,
+      "steps": [
+        { "note": "G2", "vel": 102, "gate": 3.4 },
+        null,
+        null,
+        null,
+        { "note": "E2", "vel": 98, "gate": 3.4 },
+        null,
+        null,
+        null,
+        { "note": "C2", "vel": 100, "gate": 3.4 },
+        null,
+        null,
+        null,
+        { "note": "D2", "vel": 104, "gate": 3.4 },
+        null,
+        null,
+        null
+      ]
+    },
+    "pad": {
+      "engine": "WHEEL",
+      "preset": "SOFT FLUTE",
+      "amp": {
+        "attack": 14,
+        "decay": 64,
+        "sustain": 88,
+        "release": 44
+      },
+      "gainDb": -7.5,
+      "pan": 0.25,
+      "steps": [
+        { "notes": ["G3", "B3", "D4"], "vel": 78, "gate": 3.6 },
+        null,
+        null,
+        null,
+        { "notes": ["E3", "G3", "B3"], "vel": 76, "gate": 3.6 },
+        null,
+        null,
+        null,
+        { "notes": ["C3", "E3", "G3"], "vel": 78, "gate": 3.6 },
+        null,
+        null,
+        null,
+        { "notes": ["D3", "F#3", "A3"], "vel": 80, "gate": 3.6 },
+        null,
+        null,
+        null
+      ]
+    }
+  }
+}

@@ -1,0 +1,146 @@
+{
+  "schema": "felucca/pattern@1",
+  "name": "Midnight Acid 303",
+  "bpm": 126,
+  "stepsPerBeat": 4,
+  "swing": 0.12,
+  "loops": 2,
+  "tracks": {
+    "acid": {
+      "engine": "ANALOG",
+      "preset": "ACID",
+      "params": {
+        "WAVE": "SAW",
+        "CUT": 42,
+        "RES": 92,
+        "DRV": 44
+      },
+      "amp": {
+        "attack": 1,
+        "decay": 38,
+        "sustain": 16,
+        "release": 16
+      },
+      "filterType": "lp",
+      "fenv": 52,
+      "mono": true,
+      "gainDb": -1.5,
+      "pan": -0.08,
+      "steps": [
+        { "note": "F2", "vel": 116, "gate": 0.85, "accent": true, "locks": { "CUT": 88, "RES": 102 } },
+        { "note": "F2", "vel": 82, "gate": 0.5 },
+        { "note": "C3", "vel": 98, "gate": 0.7, "locks": { "CUT": 72 } },
+        { "note": "F2", "vel": 86, "gate": 0.55 },
+        { "note": "Ab2", "vel": 112, "gate": 0.8, "accent": true, "locks": { "WAVE": "SYNC", "CUT": 94 } },
+        null,
+        { "note": "G2", "vel": 94, "gate": 0.7 },
+        { "note": "F2", "vel": 88, "gate": 0.6 },
+        { "note": "Eb2", "vel": 114, "gate": 0.85, "accent": true, "locks": { "CUT": 84, "DRV": 62 } },
+        { "note": "Eb2", "vel": 84, "gate": 0.5 },
+        { "note": "Bb2", "vel": 102, "gate": 0.75, "locks": { "CUT": 76 } },
+        null,
+        { "note": "C2", "vel": 110, "gate": 0.9, "accent": true, "locks": { "CUT": 92, "RES": 108 } },
+        { "note": "Eb2", "vel": 92, "gate": 0.65 },
+        { "note": "G2", "vel": 100, "gate": 0.7 },
+        null
+      ]
+    },
+    "sub": {
+      "engine": "TRIO",
+      "preset": "FAT BASS",
+      "amp": {
+        "attack": 2,
+        "decay": 54,
+        "sustain": 68,
+        "release": 20
+      },
+      "mono": true,
+      "gainDb": -5,
+      "pan": 0,
+      "steps": [
+        { "note": "F1", "vel": 104, "gate": 3.2 },
+        null,
+        null,
+        null,
+        { "note": "Ab1", "vel": 100, "gate": 3.2 },
+        null,
+        null,
+        null,
+        { "note": "Eb1", "vel": 102, "gate": 3.2 },
+        null,
+        null,
+        null,
+        { "note": "C1", "vel": 106, "gate": 3.4 },
+        null,
+        null,
+        null
+      ]
+    },
+    "wire": {
+      "engine": "PHASE",
+      "preset": "WIRE",
+      "amp": {
+        "attack": 1,
+        "decay": 32,
+        "sustain": 14,
+        "release": 24
+      },
+      "gainDb": -6,
+      "pan": 0.42,
+      "steps": [
+        null,
+        null,
+        { "note": "C5", "vel": 90, "gate": 0.6 },
+        null,
+        null,
+        { "note": "Ab4", "vel": 86, "gate": 0.55 },
+        null,
+        { "note": "G4", "vel": 92, "gate": 0.7 },
+        null,
+        null,
+        { "note": "Bb4", "vel": 88, "gate": 0.6 },
+        null,
+        null,
+        { "note": "G4", "vel": 84, "gate": 0.55 },
+        { "note": "C5", "vel": 96, "gate": 0.8 },
+        { "note": "Eb5", "vel": 92, "gate": 0.6 }
+      ]
+    },
+    "perc": {
+      "engine": "NOISE",
+      "preset": "METAL",
+      "params": {
+        "MODE": "META",
+        "FREQ": 104,
+        "RES": 72,
+        "CLK": 28
+      },
+      "amp": {
+        "attack": 0,
+        "decay": 14,
+        "sustain": 0,
+        "release": 10
+      },
+      "gainDb": -5.5,
+      "pan": -0.35,
+      "steps": [
+        { "note": "C4", "vel": 76, "gate": 0.35, "locks": { "FREQ": 112 } },
+        null,
+        { "note": "C5", "vel": 92, "gate": 0.4, "locks": { "FREQ": 118 } },
+        null,
+        { "note": "G3", "vel": 118, "gate": 0.65, "accent": true, "locks": { "MODE": "LFSR", "FREQ": 64, "RES": 50 } },
+        null,
+        { "note": "C5", "vel": 94, "gate": 0.4, "locks": { "FREQ": 116 } },
+        { "note": "C5", "vel": 68, "gate": 0.25 },
+        { "note": "C4", "vel": 78, "gate": 0.35, "locks": { "FREQ": 110 } },
+        null,
+        { "note": "C5", "vel": 92, "gate": 0.4, "locks": { "FREQ": 120 } },
+        null,
+        { "note": "G3", "vel": 120, "gate": 0.7, "accent": true, "locks": { "MODE": "LFSR", "FREQ": 60, "RES": 56 } },
+        null,
+        { "note": "C5", "vel": 98, "gate": 0.5, "locks": { "FREQ": 122 } },
+        { "note": "D5", "vel": 82, "gate": 0.35 }
+      ]
+    }
+  }
+}

@@ -17,6 +17,8 @@
     "typecheck": "tsc --noEmit",
     "wasm:build": "node scripts/build-wasm.mjs",
     "wasm:verify": "node scripts/verify-wasm.mjs",
+    "site:build": "node site/build.mjs",
+    "site:preview": "node site/preview-local.mjs",
     "setup": "node scripts/setup.js"
   },
   "dependencies": {
