@@ -1,0 +1,166 @@
+{
+  "schema": "felucca/pattern@1",
+  "name": "Silk Road Resonator",
+  "bpm": 108,
+  "stepsPerBeat": 4,
+  "swing": 0.06,
+  "loops": 2,
+  "fx": {
+    "delaySync": "1/8",
+    "delayFeedback": 40,
+    "reverbSize": 84,
+    "reverbDamp": 28
+  },
+  "tracks": {
+    "koto": {
+      "engine": "PHYS",
+      "preset": "KOTO",
+      "params": {
+        "STIFF": 64,
+        "DAMP": 34,
+        "BRITE": 108,
+        "POS": 18,
+        "BODY": 52
+      },
+      "gainDb": -2,
+      "pan": -0.22,
+      "sends": {
+        "delay": 26,
+        "reverb": 48
+      },
+      "steps": [
+        { "note": "D4", "vel": 108, "gate": 0.9 },
+        null,
+        { "note": "A4", "vel": 96, "gate": 0.8 },
+        { "note": "Bb4", "vel": 102, "gate": 0.85, "locks": { "POS": 28 } },
+        { "note": "A4", "vel": 92, "gate": 0.8 },
+        null,
+        { "note": "F4", "vel": 98, "gate": 0.85 },
+        { "note": "D4", "vel": 88, "gate": 0.75 },
+        { "note": "E4", "vel": 104, "gate": 0.9, "locks": { "BRITE": 118 } },
+        null,
+        { "note": "A4", "vel": 96, "gate": 0.8 },
+        { "note": "D5", "vel": 112, "gate": 1.1, "accent": true },
+        null,
+        { "note": "C5", "vel": 98, "gate": 0.85 },
+        { "note": "A4", "vel": 94, "gate": 0.8 },
+        { "note": "F4", "vel": 90, "gate": 0.75 }
+      ]
+    },
+    "harmonium": {
+      "engine": "WHEEL",
+      "preset": "SOFT FLUTE",
+      "params": {
+        "REG": "REED",
+        "SUB": 2,
+        "BODY": 3,
+        "TOP": -3,
+        "CLICK": 8,
+        "DRV": 12,
+        "ROTR": "SLOW"
+      },
+      "amp": {
+        "attack": 24,
+        "decay": 68,
+        "sustain": 112,
+        "release": 48
+      },
+      "gainDb": -5.5,
+      "pan": 0.2,
+      "lfo": {
+        "wave": "sine",
+        "rateHz": 5.0,
+        "depth": 0.14,
+        "target": "pitch"
+      },
+      "sends": {
+        "chorus": 20,
+        "reverb": 56
+      },
+      "steps": [
+        { "notes": ["D3", "A3"], "vel": 96, "gate": 3.8 },
+        null,
+        null,
+        null,
+        { "notes": ["Bb2", "F3"], "vel": 92, "gate": 3.8 },
+        null,
+        null,
+        null,
+        { "notes": ["G2", "D3"], "vel": 94, "gate": 3.8 },
+        null,
+        null,
+        null,
+        { "notes": ["A2", "E3"], "vel": 96, "gate": 3.8 },
+        null,
+        null,
+        null
+      ]
+    },
+    "bells": {
+      "engine": "FM6",
+      "preset": "GLASS BELL",
+      "params": {
+        "INDEX": 58,
+        "MDEC": 56,
+        "DETUN": 20
+      },
+      "gainDb": -5,
+      "pan": 0.3,
+      "sends": {
+        "delay": 36,
+        "reverb": 68
+      },
+      "steps": [
+        { "note": "A5", "vel": 88, "gate": 1.6 },
+        null,
+        null,
+        null,
+        null,
+        null,
+        { "note": "F5", "vel": 84, "gate": 1.5 },
+        null,
+        { "note": "D5", "vel": 90, "gate": 1.6 },
+        null,
+        null,
+        null,
+        { "note": "E5", "vel": 86, "gate": 1.5 },
+        null,
+        { "note": "A5", "vel": 92, "gate": 1.6 },
+        null
+      ]
+    },
+    "perc": {
+      "engine": "DRUM",
+      "preset": "ELECTRO",
+      "params": {
+        "TUNE": -3,
+        "DECAY": 58,
+        "TONE": 82,
+        "HATDC": 50
+      },
+      "gainDb": -2.5,
+      "pan": -0.08,
+      "sends": {
+        "reverb": 26
+      },
+      "steps": [
+        { "note": "kick", "vel": 108 },
+        null,
+        { "note": "chh", "vel": 68 },
+        { "note": "ltom", "vel": 86 },
+        { "note": "perc", "vel": 92 },
+        null,
+        { "note": "htom", "vel": 84 },
+        { "note": "chh", "vel": 66 },
+        { "note": "kick", "vel": 104 },
+        { "note": "ltom", "vel": 82 },
+        { "note": "ohh", "vel": 78 },
+        { "note": "chh", "vel": 76 },
+        { "notes": ["snare", "perc"], "vel": 102 },
+        null,
+        { "note": "htom", "vel": 88 },
+        { "note": "ltom", "vel": 80 }
+      ]
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "PHYS — Plucked Koto Waveguide",
+  "engine": "PHYS",
+  "preset": "KOTO",
+  "params": {
+    "MODEL": "PLUCK",
+    "STIFF": 68,
+    "DAMP": 32,
+    "BRITE": 110,
+    "POS": 18,
+    "EXCIT": 86,
+    "BODY": 50,
+    "SPACE": 38
+  },
+  "amp": { "attack": 0, "decay": 86, "sustain": 14, "release": 54 },
+  "gainDb": 4,
+  "sends": {
+    "reverb": 46
+  },
+  "fx": {
+    "reverbSize": 74,
+    "reverbDamp": 32
+  },
+  "preview": {
+    "notes": ["D4", "Eb4", "G4", "A4", "C5", "A4", "G4", "D4"],
+    "bpm": 114
+  }
+}

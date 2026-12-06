@@ -11,14 +11,14 @@ function readJson(relPath: string): Record<string, unknown> {
 }
 
 describe('release consistency', () => {
-  it('maintains exact 0.1.0 version, MIT license, and description parity across manifests and lockfile', () => {
+  it('maintains exact 0.2.0 version, MIT license, and description parity across manifests and lockfile', () => {
     const pkg = readJson('package.json');
     const lock = readJson('package-lock.json');
     const plugin = readJson('.claude-plugin/plugin.json');
     const marketplace = readJson('.claude-plugin/marketplace.json');
 
     expect(pkg.name).toBe('agent-felucca');
-    expect(pkg.version).toBe('0.1.0');
+    expect(pkg.version).toBe('0.2.0');
     expect(pkg.license).toBe('MIT');
     expect(typeof pkg.description).toBe('string');
     expect((pkg.description as string).trim().length).toBeGreaterThan(20);
@@ -52,11 +52,11 @@ describe('release consistency', () => {
     expect(plugins[0].source).toBe('./');
   });
 
-  it('documents the current version in README.md under "## What changed in 0.1.0"', () => {
+  it('documents the current version in README.md under "## What changed in 0.2.0"', () => {
     const readmePath = join(REPO_ROOT, 'README.md');
     expect(existsSync(readmePath), 'Missing README.md').toBe(true);
     const readme = readFileSync(readmePath, 'utf8');
-    expect(readme).toMatch(/^## What changed in 0\.1\.0$/m);
+    expect(readme).toMatch(/^## What changed in 0\.2\.0$/m);
   });
 
   it('ships all three yoda-compliant agent skills pointing at scripts/run-managed.js', () => {

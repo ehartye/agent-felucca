@@ -208,12 +208,40 @@ export function checkDependencies(root) {
     'const inst = await WebAssembly.instantiate(mod, {});',
     'const rate = inst.exports.fl_init(48000);',
     'const count = inst.exports.fl_engine_count();',
-    "if (rate !== 48000 || count !== 6) throw new Error('Unexpected WASM init result: rate=' + rate + ', count=' + count);",
+    "if (rate !== 48000 || count !== 9) throw new Error('Unexpected WASM init result: rate=' + rate + ', count=' + count);",
     "console.log('ok');",
   ].join(' ');
   const out = nodeExec(root, checkCode);
   if (out !== 'ok') {
     throw new Error(`Runtime dependency/WASM check failed: ${out}`);
+  }
+}
+
+function isDeadProcessLock(lockPath) {
+  let raw;
+  try {
+    raw = readFileSync(lockPath, 'utf8');
+  } catch {
+    return false;
+  }
+  if (!raw || raw.trim().length === 0) {
+    return false;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return false;
+  }
+  const pid = parsed?.pid;
+  if (!Number.isInteger(pid) || pid <= 0) {
+    return false;
+  }
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch (err) {
+    return Boolean(err && err.code === 'ESRCH');
   }
 }
 
@@ -229,16 +257,36 @@ export function installRuntime(
   const runtime = location(source, home);
   mkdirSync(runtime.home, { recursive: true });
   const lock = join(runtime.home, 'setup.lock');
+  const lockBusyError = () =>
+    new Error(
+      `Another setup may be running (${lock}). Remove a stale lock only after confirming no setup is active.`,
+    );
   let fd;
   try {
     fd = openSync(lock, 'wx');
   } catch (error) {
     if (error.code === 'EEXIST') {
-      throw new Error(
-        `Another setup may be running (${lock}). Remove a stale lock only after confirming no setup is active.`,
-      );
+      if (!isDeadProcessLock(lock)) {
+        throw lockBusyError();
+      }
+      try {
+        unlinkSync(lock);
+      } catch (unlinkErr) {
+        if (unlinkErr.code !== 'ENOENT') {
+          throw lockBusyError();
+        }
+      }
+      try {
+        fd = openSync(lock, 'wx');
+      } catch (retryErr) {
+        if (retryErr.code === 'EEXIST') {
+          throw lockBusyError();
+        }
+        throw retryErr;
+      }
+    } else {
+      throw error;
     }
-    throw error;
   }
   let stage;
   try {

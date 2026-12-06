@@ -1,8 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { FeluccaError } from '../errors.ts';
 import {
-  DEFAULT_WASM_PATH,
-  SAMPLE_RATE,
   WasmSynthHost,
   type WasmHostOptions,
 } from '../wasm/host.ts';
@@ -23,42 +20,6 @@ interface ParamMetaQueryHost {
   loadPreset(part: number, presetIndex: number): void;
   setParam(part: number, paramIndex: number, value: number): void;
   getPartParamMeta(part: number): ParamDesc[];
-}
-
-const UTF8_DECODER = new TextDecoder('utf-8');
-
-function createSyncMetaQueryHost(): ParamMetaQueryHost {
-  const bytes = readFileSync(DEFAULT_WASM_PATH);
-  const mod = new WebAssembly.Module(bytes);
-  const instance = new WebAssembly.Instance(mod, {});
-  const exports = instance.exports as unknown as {
-    memory: WebAssembly.Memory;
-    fl_init(sampleRate: number): number;
-    fl_set_engine(part: number, engineIdx: number): void;
-    fl_load_preset(part: number, presetIdx: number): void;
-    fl_set_param(part: number, paramIdx: number, value: number): void;
-    fl_part_param_meta_json(part: number): number;
-    fl_part_param_meta_len(): number;
-  };
-  exports.fl_init(SAMPLE_RATE);
-
-  return {
-    setEngine(part: number, engineIndex: number) {
-      exports.fl_set_engine(part, engineIndex);
-    },
-    loadPreset(part: number, presetIndex: number) {
-      exports.fl_load_preset(part, presetIndex);
-    },
-    setParam(part: number, paramIndex: number, value: number) {
-      exports.fl_set_param(part, paramIndex | 0, Math.round(value) | 0);
-    },
-    getPartParamMeta(part: number): ParamDesc[] {
-      const ptr = exports.fl_part_param_meta_json(part) >>> 0;
-      const len = exports.fl_part_param_meta_len() >>> 0;
-      const view = new Uint8Array(exports.memory.buffer, ptr, len);
-      return JSON.parse(UTF8_DECODER.decode(view)) as ParamDesc[];
-    },
-  };
 }
 
 function normalizeKey(value: string): string {
@@ -150,16 +111,13 @@ export class EngineRegistry {
       wasmPath: options.wasmPath,
       wasmBytes: options.wasmBytes,
     };
-    const [host, metaHost] = await Promise.all([
-      WasmSynthHost.create(hostOpts),
-      WasmSynthHost.create(hostOpts),
-    ]);
-    return new EngineRegistry(host, options.jsEngines ?? [], metaHost);
+    const host = await WasmSynthHost.create(hostOpts);
+    return new EngineRegistry(host, options.jsEngines ?? [], host.clone());
   }
 
   private getMetaQueryHost(): ParamMetaQueryHost {
     if (!this.metaQueryHost) {
-      this.metaQueryHost = createSyncMetaQueryHost();
+      this.metaQueryHost = this.wasmHost.clone();
     }
     return this.metaQueryHost;
   }

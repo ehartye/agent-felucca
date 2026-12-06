@@ -6,15 +6,24 @@ import {
   ampSchema,
   escapeJsonPointerSegment,
   filterTypeSchema,
+  fxSchema,
+  lfoSchema,
   noteInputSchema,
   paramsRecordSchema,
   parseNoteValue,
+  resolveFxConfig,
+  resolveSendsConfig,
+  sendsSchema,
   VALIDATED_DOC_BRAND,
+  validateAndResolveLfo,
   validateAndResolveParams,
   zodErrorToFeluccaError,
   type AmpConfig,
   type FilterType,
   type ResolvedParam,
+  type ValidatedFx,
+  type ValidatedLfo,
+  type ValidatedSends,
 } from './shared.ts';
 
 export const stepSchema = z
@@ -52,6 +61,8 @@ export const trackSchema = z.strictObject({
   mono: z.boolean().optional(),
   gainDb: z.number().finite().min(-60).max(12).optional(),
   pan: z.number().finite().min(-1).max(1).optional(),
+  lfo: lfoSchema.optional(),
+  sends: sendsSchema.optional(),
   steps: z.array(z.union([z.null(), stepSchema])).min(1).max(64),
 });
 
@@ -63,6 +74,7 @@ export const patternSchema = z.strictObject({
   swing: z.number().finite().min(0).max(0.75).optional(),
   bars: z.number().int().min(1).max(16).optional(),
   loops: z.number().int().min(1).max(32).optional(),
+  fx: fxSchema.optional(),
   tracks: z
     .record(z.string().min(1), trackSchema)
     .superRefine((tracks, ctx) => {
@@ -101,6 +113,8 @@ export interface ValidatedTrack {
   readonly mono?: boolean;
   readonly gainDb: number;
   readonly pan: number;
+  readonly lfo?: ValidatedLfo;
+  readonly sends?: ValidatedSends;
   readonly steps: readonly (ValidatedStep | null)[];
 }
 
@@ -113,6 +127,7 @@ export interface ValidatedPattern {
   readonly swing: number;
   readonly bars?: number;
   readonly loops: number;
+  readonly fx?: ValidatedFx;
   readonly tracks: Record<string, ValidatedTrack>;
 }
 
@@ -152,6 +167,15 @@ export function parsePatternDocument(input: unknown, registry: EngineRegistry): 
       track.params,
       `${trackPtr}/params`,
     );
+    const lfo = validateAndResolveLfo(
+      engineMeta,
+      dynamicParamDescs,
+      track.lfo,
+      data.bpm,
+      registry,
+      `${trackPtr}/lfo`,
+    );
+    const sends = resolveSendsConfig(track.sends);
 
     const validatedSteps: (ValidatedStep | null)[] = track.steps.map((step, stepIdx) => {
       if (step === null) {
@@ -207,9 +231,13 @@ export function parsePatternDocument(input: unknown, registry: EngineRegistry): 
       mono: track.mono,
       gainDb: track.gainDb ?? 0,
       pan: track.pan ?? 0,
+      ...(lfo !== undefined ? { lfo } : {}),
+      ...(sends !== undefined ? { sends } : {}),
       steps: validatedSteps,
     };
   }
+
+  const fx = resolveFxConfig(data.fx, data.bpm, '/fx');
 
   return {
     [VALIDATED_DOC_BRAND]: true,
@@ -220,6 +248,7 @@ export function parsePatternDocument(input: unknown, registry: EngineRegistry): 
     swing: data.swing ?? 0,
     bars: data.bars,
     loops: data.loops ?? 1,
+    ...(fx !== undefined ? { fx } : {}),
     tracks: validatedTracks,
   };
 }

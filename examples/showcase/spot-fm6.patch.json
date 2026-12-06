@@ -1,0 +1,35 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "FM6 — Electric Piano Chorus",
+  "engine": "FM6",
+  "preset": "E.PIANO",
+  "params": {
+    "ALGO": "DUAL3",
+    "RATIO": 2,
+    "INDEX": 60,
+    "MDEC": 58,
+    "FBK": 20,
+    "WARM": 98,
+    "DETUN": 18
+  },
+  "amp": { "attack": 0, "decay": 82, "sustain": 56, "release": 50 },
+  "gainDb": 1.5,
+  "lfo": {
+    "wave": "sine",
+    "rateHz": 4.8,
+    "depth": 0.16,
+    "target": "pitch"
+  },
+  "sends": {
+    "chorus": 32,
+    "reverb": 38
+  },
+  "fx": {
+    "reverbSize": 64,
+    "reverbDamp": 38
+  },
+  "preview": {
+    "notes": ["D4", "F4", "A4", "C5", "E5", "C5", "A4", "F4"],
+    "bpm": 118
+  }
+}

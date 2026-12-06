@@ -1,7 +1,7 @@
 ---
 name: felucca-synth
-description: Inspect Felucca synth engines, author strict JSON patches (felucca/patch@1) and 4-track synth patterns (felucca/pattern@1), verify and render canonical 48 kHz stereo WAVs, preview them on the LAN, and hand them off to agent-beeps.
-when_to_use: Use when synthesizing bass, leads, chords, organs, chiptune, phase-distortion, or noise textures with agent-felucca, inspecting built-in engines (ANALOG, PHASE, LOFI, TRIO, WHEEL, NOISE), checking or rendering felucca JSON patches/patterns, serving WAV previews via felucca preview, or handing 48 kHz WAVs to agent-beeps.
+description: Inspect Felucca synth engines, author strict JSON patches (felucca/patch@1) and 4-track groovebox patterns (felucca/pattern@1) with LFO modulation and stereo FX, verify and render canonical 48 kHz stereo WAVs, preview them on the LAN, and hand them off to agent-beeps.
+when_to_use: Use when synthesizing bass, leads, chords, organs, chiptune, phase-distortion, FM electric pianos/bells, plucked/bowed physical models, or synthesized 808/909 drum beats with agent-felucca, inspecting the 9 built-in engines (ANALOG, PHASE, LOFI, TRIO, WHEEL, NOISE, FM6, PHYS, DRUM), configuring LFO or chorus/delay/reverb FX, checking or rendering felucca JSON patches/patterns, serving WAV previews via felucca preview, or handing 48 kHz WAVs to agent-beeps.
 ---
 
 # agent-felucca synthesis workflow
@@ -14,21 +14,21 @@ node "<absolute-plugin-root>/scripts/run-managed.js" <command>
 
 If the launcher reports a missing or drifted runtime, run the `felucca-setup` skill first.
 
-> **Scope boundary:** `agent-felucca` v0.1 is a 6-engine synthesizer core (`ANALOG`, `PHASE`, `LOFI`, `TRIO`, `WHEEL`, `NOISE`). It does not include a drum engine or reverb/delay FX bus. Layer drums, FX, loudness matching, and preference auditions by handing off rendered 48 kHz WAVs to `agent-beeps`.
-
 ## Workflow
 
-1. **Inspect engines before authoring** — never guess parameter names, enum labels, or bounds:
+1. **Inspect engines before authoring** — never guess parameter names, enum labels, or bounds across the 9 built-in engines (`ANALOG`, `PHASE`, `LOFI`, `TRIO`, `WHEEL`, `NOISE`, `FM6`, `PHYS`, `DRUM`, 54 presets):
    ```sh
    node "<absolute-plugin-root>/scripts/run-managed.js" engines
-   node "<absolute-plugin-root>/scripts/run-managed.js" engines ANALOG
+   node "<absolute-plugin-root>/scripts/run-managed.js" engines FM6
    ```
    Pass `--engine <file>` or `--engines-dir <dir>` to include trusted local custom JS/TS engines.
 
 2. **Author strict JSON** (`felucca/patch@1` or `felucca/pattern@1`):
    - Unknown keys fail with `E_SCHEMA` and a JSON pointer.
-   - `felucca/patch@1` keys: `schema`, `name`, `engine`, optional `preset`, `params`, `amp` (`attack`, `decay`, `sustain`, `release`), `filterType` (`lp`|`bp`|`hp`), `fenv` (`-64..63`), `mono`, `gainDb`, `pan`, `preview` (`{ notes, bpm?, durationSec? }`).
-   - `felucca/pattern@1` keys: `schema`, `name`, `bpm`, optional `stepsPerBeat`, `swing`, `bars`, `loops`, and `tracks` (1–4 tracks, up to 64 steps each with `null` rests or `{ note | notes, vel?, gate?, accent?, locks? }`).
+   - `felucca/patch@1` keys: `schema`, `name`, `engine`, optional `preset`, `params`, `amp` (`attack`, `decay`, `sustain`, `release`), `filterType` (`lp`|`bp`|`hp`), `fenv` (`-64..63`), `mono`, `gainDb`, `pan`, `lfo`, `sends`, `fx`, `preview` (`{ notes, bpm?, durationSec? }`).
+   - `felucca/pattern@1` keys: `schema`, `name`, `bpm`, optional `stepsPerBeat`, `swing`, `bars`, `loops`, `fx`, and `tracks` (1–4 tracks, up to 64 steps each with `null` rests or `{ note | notes, vel?, gate?, accent?, locks? }`, plus per-track `lfo` and `sends`).
+   - **Drum note aliases** (valid wherever notes are accepted): `kick` (`bd`), `snare` (`sd`), `clap` (`cp`), `chh` (`hh`, automatically chokes active `ohh` on `DRUM`), `ohh`, `ltom`, `htom`, `perc` (`cb`, `rim`).
+   - **LFO & Stereo FX:** `lfo` takes `{ wave?: 'sine'|'tri'|'saw'|'sqr'|'sh', rateHz?: 0.05..40 | sync?: '1/1'|'1/2'|'1/4'|'1/8'|'1/16'|'1/4t'|'1/8t'|'1/16t', depth: -127..127, target: 'pitch'|'cutoff'|'amp'|'pan'|<param label>|'e0'..'e7' }` (never pass both `rateHz` and `sync`). `sends` takes `{ chorus?: 0..100, delay?: 0..100, reverb?: 0..100 }`; top-level `fx` takes `{ delayTimeMs?: 10..2000 | delaySync?: '1/4'|'3/16'|'1/8'|'1/16', delayFeedback?: 0..90, reverbSize?: 0..100, reverbDamp?: 0..100 }` (never pass both `delayTimeMs` and `delaySync`).
 
 3. **Check in memory before writing files:**
    ```sh

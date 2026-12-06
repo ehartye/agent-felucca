@@ -25,6 +25,7 @@
  * @typedef {object} JsEnginePart
  * @property {() => void} reset
  * @property {(index: number, value: number) => void} setParam
+ * @property {(semitones: number) => void} [setPitchBend]
  * @property {(note: number, vel: number) => void} noteOn
  * @property {(note: number) => void} noteOff
  * @property {() => void} allNotesOff
@@ -128,6 +129,7 @@ function createPart(sampleRate) {
   let rel = 52;
   let fenv = 12;
   let mono = false;
+  let pitchBendSemis = 0;
 
   const p = [7, 55, 45, 35, 96, 8, 60, 0];
   let ageCounter = 0;
@@ -155,6 +157,7 @@ function createPart(sampleRate) {
     rel = 52;
     fenv = 12;
     mono = false;
+    pitchBendSemis = 0;
     for (let i = 0; i < PARAMS.length; i++) {
       p[i] = PARAMS[i].def;
     }
@@ -236,6 +239,11 @@ function createPart(sampleRate) {
       }
     },
 
+    setPitchBend(semitones) {
+      if (!Number.isFinite(semitones)) return;
+      pitchBendSemis = clamp(semitones, -127, 127);
+    },
+
     noteOn(note, vel) {
       const clampedNote = clamp(Math.round(note), 0, 127);
       const clampedVel = clamp(vel, 0, 127);
@@ -294,11 +302,13 @@ function createPart(sampleRate) {
       const decCoeff = 1 - Math.exp(-4.6 / (envSeconds(dec, 0.03, 3.0) * sr));
       const susLevel = sus / 127;
       const relCoeff = 1 - Math.exp(-4.6 / (envSeconds(rel, 0.02, 2.5) * sr));
+      const pitchMul = pitchBendSemis === 0 ? 1 : Math.pow(2, pitchBendSemis / 12);
 
       for (const v of voices) {
         if (!v.active) continue;
 
-        const baseInc = (TWO_PI * v.freq) / sr;
+        const bentFreq = pitchBendSemis === 0 ? v.freq : clamp(v.freq * pitchMul, 1, sr * 0.45);
+        const baseInc = (TWO_PI * bentFreq) / sr;
         const incL = baseInc * detuneRatio;
         const incR = baseInc / detuneRatio;
         const modInc = baseInc * (mode === 1 ? ratio + 0.5 : ratio);

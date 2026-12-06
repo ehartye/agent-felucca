@@ -76,14 +76,14 @@ afterAll(() => {
 });
 
 describe('felucca CLI', () => {
-  it('capabilities returns schema versions, version 0.1.0, sampleRate 48000, built-in engines, WASM sha256, commands, and errorCodes', () => {
+  it('capabilities returns schema versions, version 0.2.0, sampleRate 48000, all 9 built-in engines, WASM sha256, commands, and errorCodes', () => {
     const res = runCli(['capabilities']);
     expect(res.status, res.stderr).toBe(0);
     expect(res.stderr.trim()).toBe('');
 
     const payload = res.out as Record<string, unknown>;
     expect(payload).toBeDefined();
-    expect(payload.version).toBe('0.1.0');
+    expect(payload.version).toBe('0.2.0');
     expect(payload.sampleRate).toBe(48000);
     expect(payload.schemas).toEqual(['felucca/patch@1', 'felucca/pattern@1']);
     expect(payload.wasmSha256).toMatch(/^[0-9a-f]{64}$/);
@@ -96,6 +96,9 @@ describe('felucca CLI', () => {
       'TRIO',
       'WHEEL',
       'NOISE',
+      'FM6',
+      'PHYS',
+      'DRUM',
     ]);
 
     const commands = payload.commands as Array<{ name: string }>;
@@ -137,26 +140,31 @@ describe('felucca CLI', () => {
     expect(pretty.out).toEqual(compact.out);
   });
 
-  it('engines lists all 6 built-in engines with 8 params and factory presets, and supports single-engine lookup', () => {
+  it('engines lists all 9 built-in engines with 8 params and 54 factory presets, and supports single-engine lookup', () => {
     const listRes = runCli(['engines']);
     expect(listRes.status, listRes.stderr).toBe(0);
     const listPayload = listRes.out as {
       count: number;
       engines: Array<{ id: string; name: string; params: unknown[]; presets: unknown[] }>;
     };
-    expect(listPayload.count).toBe(6);
-    expect(listPayload.engines).toHaveLength(6);
+    expect(listPayload.count).toBe(9);
+    expect(listPayload.engines).toHaveLength(9);
+    let totalPresets = 0;
     for (const eng of listPayload.engines) {
       expect(eng.params).toHaveLength(8);
       expect(eng.presets.length).toBeGreaterThan(0);
+      totalPresets += eng.presets.length;
     }
+    expect(totalPresets).toBe(54);
 
-    const singleRes = runCli(['engines', 'ANALOG']);
-    expect(singleRes.status, singleRes.stderr).toBe(0);
-    const single = singleRes.out as { id: string; name: string; params: unknown[]; presets: unknown[] };
-    expect(single.name).toBe('ANALOG');
-    expect(single.params).toHaveLength(8);
-    expect(single.presets.length).toBeGreaterThan(0);
+    for (const expectedName of ['ANALOG', 'FM6', 'PHYS', 'DRUM']) {
+      const singleRes = runCli(['engines', expectedName]);
+      expect(singleRes.status, singleRes.stderr).toBe(0);
+      const single = singleRes.out as { id: string; name: string; params: unknown[]; presets: unknown[] };
+      expect(single.name).toBe(expectedName);
+      expect(single.params).toHaveLength(8);
+      expect(single.presets.length).toBeGreaterThan(0);
+    }
 
     const missingRes = runCli(['engines', 'NO_SUCH_ENGINE']);
     expect(missingRes.status).toBe(1);
@@ -239,6 +247,119 @@ describe('felucca CLI', () => {
     expect(badRes.err?.pointer).toBe('/unexpectedKnob');
   });
 
+  it('checks all v0.2 showcase spotlights and groovebox patterns and renders a pattern with DRUM aliases, FM6, PHYS, LFO, and send FX', () => {
+    for (const rel of [
+      'spot-fm6.patch.json',
+      'spot-phys.patch.json',
+      'spot-drum.patch.json',
+      'neon-groovebox.pattern.json',
+      'silk-road-resonator.pattern.json',
+    ]) {
+      const checkRes = runCli(['check', join(EXAMPLES_DIR, 'showcase', rel)]);
+      expect(checkRes.status, `${rel}: ${checkRes.stderr}`).toBe(0);
+      const metrics = checkRes.out as {
+        ok: boolean;
+        finite: boolean;
+        nonSilent: boolean;
+        clippedSamples: number;
+        samplePeakDb: number;
+      };
+      expect(metrics.ok).toBe(true);
+      expect(metrics.finite).toBe(true);
+      expect(metrics.nonSilent).toBe(true);
+      expect(metrics.clippedSamples).toBe(0);
+      expect(metrics.samplePeakDb).toBeLessThanOrEqual(-1.0);
+    }
+
+    const dir = makeTempDir('felucca-cli-v02-e2e-');
+    const patPath = join(dir, 'expressive.pattern.json');
+    const outWav = join(dir, 'expressive.wav');
+    writeFileSync(
+      patPath,
+      JSON.stringify({
+        schema: 'felucca/pattern@1',
+        name: 'CLI Expressive Groovebox Test',
+        bpm: 122,
+        fx: {
+          delaySync: '3/16',
+          delayFeedback: 48,
+          reverbSize: 70,
+          reverbDamp: 35,
+        },
+        tracks: {
+          drums: {
+            engine: 'DRUM',
+            preset: 'CLUB 909',
+            gainDb: 0,
+            sends: { reverb: 14 },
+            steps: [
+              { note: 'kick', vel: 120 },
+              { note: 'chh', vel: 84 },
+              { note: 'ohh', vel: 92 },
+              { note: 'chh', vel: 86 },
+              { notes: ['snare', 'clap'], vel: 114 },
+              { note: 'chh', vel: 82 },
+              { note: 'kick', vel: 112 },
+              { note: 'perc', vel: 88 },
+            ],
+          },
+          bass: {
+            engine: 'FM6',
+            preset: 'DX BASS',
+            mono: true,
+            gainDb: -2,
+            lfo: { wave: 'tri', sync: '1/8', depth: 18, target: 'INDEX' },
+            sends: { chorus: 18 },
+            steps: [
+              { note: 'C2', vel: 112, gate: 0.8 },
+              null,
+              { note: 'C2', vel: 96, gate: 0.6 },
+              { note: 'Eb2', vel: 104, gate: 0.75 },
+              { note: 'F2', vel: 110, gate: 0.85 },
+              null,
+              { note: 'G2', vel: 108, gate: 0.8 },
+              null,
+            ],
+          },
+          pluck: {
+            engine: 'PHYS',
+            preset: 'KOTO',
+            gainDb: -3,
+            pan: 0.25,
+            lfo: { wave: 'sine', rateHz: 5.2, depth: 0.2, target: 'pitch' },
+            sends: { delay: 38, reverb: 52 },
+            steps: [
+              { note: 'C4', vel: 102 },
+              null,
+              { note: 'G4', vel: 96 },
+              { note: 'Bb4', vel: 104 },
+              null,
+              { note: 'C5', vel: 108 },
+              { note: 'G4', vel: 92 },
+              null,
+            ],
+          },
+        },
+      }),
+      'utf8',
+    );
+
+    const renderRes = runCli(['render', patPath, '--out', outWav, '--manifest']);
+    expect(renderRes.status, renderRes.stderr).toBe(0);
+    const payload = renderRes.out as {
+      sampleRate: number;
+      nonSilent: boolean;
+      clippedSamples: number;
+      samplePeakDb: number;
+    };
+    expect(payload.sampleRate).toBe(48000);
+    expect(payload.nonSilent).toBe(true);
+    expect(payload.clippedSamples).toBe(0);
+    expect(payload.samplePeakDb).toBeLessThanOrEqual(-1.0);
+    expect(existsSync(outWav)).toBe(true);
+    expect(existsSync(`${outWav}.json`)).toBe(true);
+  });
+
   it('scaffolds, DSP-verifies, lists, checks, and renders a custom JS engine end-to-end and fails broken engines with E_DSP_VERIFY', () => {
     const dir = makeTempDir('felucca-cli-custom-');
     const customDir = join(dir, 'custom');
@@ -270,7 +391,7 @@ describe('felucca CLI', () => {
 
     const withDir = runCli(['engines', '--engines-dir', customDir]);
     expect(withDir.status, withDir.stderr).toBe(0);
-    expect((withDir.out as { count: number }).count).toBe(7);
+    expect((withDir.out as { count: number }).count).toBe(10);
 
     // Renders custom patch with --engine
     const bellWav = join(dir, 'bell.wav');

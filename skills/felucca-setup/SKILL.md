@@ -26,7 +26,7 @@ Resolve `<absolute-plugin-root>` from this file: two directories above `skills/f
    ```sh
    node "<absolute-plugin-root>/scripts/run-managed.js" capabilities
    ```
-   Confirm `version`, `sampleRate: 48000`, and all 6 built-in engines (`ANALOG`, `PHASE`, `LOFI`, `TRIO`, `WHEEL`, `NOISE`).
+   Confirm `version`, `sampleRate: 48000`, and all 9 built-in engines (`ANALOG`, `PHASE`, `LOFI`, `TRIO`, `WHEEL`, `NOISE`, `FM6`, `PHYS`, `DRUM`).
 
 ## Where things live
 

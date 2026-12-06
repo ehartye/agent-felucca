@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Interactive browser controller for the agent-felucca GitHub Pages showcase
 
-import { encodeFloat32WavBlob, loadBrowserWasmHost, SAMPLE_RATE } from './wasm-browser.js';
-
-const FILTER_TYPES = ['lp', 'bp', 'hp'];
+import {
+  applyRecipeToLabState,
+  buildLabPatchDocument,
+  createLabState,
+  encodeFloat32WavBlob,
+  FILTER_TYPES,
+  LFO_WAVES,
+  loadBrowserWasmHost,
+  SAMPLE_RATE,
+  syncLabParamGrid,
+} from './wasm-browser.js';
 const KEYBOARD_NOTES = [
   { midi: 60, name: 'C4', key: 'a', sharp: false },
   { midi: 61, name: 'C#4', key: 'w', sharp: true },
@@ -43,6 +51,8 @@ const labKeyboard = document.getElementById('lab-keyboard');
 const labParamGrid = document.getElementById('lab-param-grid');
 const labAmpGrid = document.getElementById('lab-amp-grid');
 const labVoiceGrid = document.getElementById('lab-voice-grid');
+const labLfoGrid = document.getElementById('lab-lfo-grid');
+const labFxGrid = document.getElementById('lab-fx-grid');
 const labPatchJson = document.getElementById('lab-patch-json');
 const labEngineSummary = document.getElementById('lab-engine-summary');
 const labRenderMsEl = document.getElementById('lab-render-ms');
@@ -76,6 +86,7 @@ const trackControllers = new Map();
 let wasmHost = null;
 let labState = null;
 let labDynamicParams = [];
+let labLfoTargetSelect = null;
 let lastLabRender = null;
 
 function showError(msg) {
@@ -310,70 +321,11 @@ function drawTrackWaveform(canvas, peaks, progress = 0) {
 // ---------- Patch Lab Helpers ----------
 
 function createDefaultLabState(engineIndex, presetIndex = 0) {
-  const eng = wasmHost.engines[engineIndex];
-  const preset = eng.presets[presetIndex] ?? eng.presets[0];
-  return {
-    engineIndex: eng.index,
-    engineId: eng.id,
-    engineName: eng.name,
-    presetIndex: preset ? preset.index : -1,
-    presetName: preset ? preset.name : null,
-    params: preset ? [...preset.params] : eng.params.map((p) => p.def),
-    amp: {
-      attack: preset ? preset.env[0] : 2,
-      decay: preset ? preset.env[1] : 48,
-      sustain: preset ? preset.env[2] : 64,
-      release: preset ? preset.env[3] : 32,
-    },
-    filterTypeIndex: 0,
-    fenv: preset ? preset.fenv : 0,
-    mono: preset ? Boolean(preset.mono) : false,
-    gainDb: 2,
-  };
-}
-
-function formatParamValue(desc, rawVal) {
-  if (desc.fmt === 'enum' && Array.isArray(desc.names)) {
-    const idx = Math.round(rawVal) - desc.min;
-    if (idx >= 0 && idx < desc.names.length) return desc.names[idx];
-  }
-  if (desc.unit) return `${rawVal} ${desc.unit}`;
-  if (desc.fmt === 'semi') return rawVal > 0 ? `+${rawVal} st` : `${rawVal} st`;
-  return String(rawVal);
+  return createLabState(wasmHost, engineIndex, presetIndex);
 }
 
 function buildPatchDocument() {
-  const paramsObj = {};
-  for (let i = 0; i < labDynamicParams.length && i < 8; i++) {
-    const desc = labDynamicParams[i];
-    const val = labState.params[i];
-    if (desc.fmt === 'enum' && Array.isArray(desc.names)) {
-      const idx = Math.round(val) - desc.min;
-      paramsObj[desc.label] = idx >= 0 && idx < desc.names.length ? desc.names[idx] : val;
-    } else {
-      paramsObj[desc.label] = val;
-    }
-  }
-
-  const doc = {
-    schema: 'felucca/patch@1',
-    name: `${labState.engineName} — ${labState.presetName || 'Custom Lab'}`,
-    engine: labState.engineName,
-  };
-  if (labState.presetName) {
-    doc.preset = labState.presetName;
-  }
-  doc.params = paramsObj;
-  doc.amp = { ...labState.amp };
-  doc.filterType = FILTER_TYPES[labState.filterTypeIndex] ?? 'lp';
-  doc.fenv = labState.fenv;
-  doc.mono = labState.mono;
-  doc.gainDb = labState.gainDb;
-  doc.preview = {
-    notes: ['C4', 'E4', 'G4', 'B4'],
-    bpm: 120,
-  };
-  return doc;
+  return buildLabPatchDocument(labState, labDynamicParams);
 }
 
 function updateLabJson() {
@@ -395,59 +347,6 @@ function renderLabControls() {
   if (labEngineSummary) {
     const eng = wasmHost.engines[labState.engineIndex];
     labEngineSummary.textContent = `${eng.name} · ${eng.presets.length} presets · max ${eng.poly} voices`;
-  }
-
-  // Render 8 dynamic knobs
-  if (labParamGrid) {
-    labParamGrid.innerHTML = '';
-    labDynamicParams.forEach((desc, slot) => {
-      const cell = document.createElement('div');
-      cell.className = 'param-cell';
-
-      const top = document.createElement('div');
-      top.className = 'param-top';
-
-      const lbl = document.createElement('label');
-      lbl.className = 'param-label';
-      lbl.htmlFor = `lab-param-${slot}`;
-      lbl.textContent = `E${slot} · ${desc.label}`;
-
-      const valBadge = document.createElement('span');
-      valBadge.className = 'param-val';
-      valBadge.textContent = formatParamValue(desc, labState.params[slot]);
-
-      top.append(lbl, valBadge);
-
-      const input = document.createElement('input');
-      input.type = 'range';
-      input.id = `lab-param-${slot}`;
-      input.min = String(desc.min);
-      input.max = String(desc.max);
-      input.step = '1';
-      input.value = String(labState.params[slot]);
-
-      input.addEventListener('input', () => {
-        const nextVal = Number(input.value);
-        labState.params[slot] = nextVal;
-        valBadge.textContent = formatParamValue(desc, nextVal);
-        // Mode parameters (E0 on ANALOG/LOFI/NOISE, E1 on NOISE) can dynamically rename other slots
-        if (slot === 0 || (labState.engineId === 'noise' && slot === 1)) {
-          renderLabControls();
-        } else {
-          updateLabJson();
-        }
-      });
-
-      const hints = document.createElement('div');
-      hints.className = 'param-range-hint';
-      const minText = desc.fmt === 'enum' && desc.names?.[0] ? desc.names[0] : String(desc.min);
-      const maxText =
-        desc.fmt === 'enum' && desc.names?.length ? desc.names[desc.names.length - 1] : String(desc.max);
-      hints.innerHTML = `<span>${minText}</span><span>${maxText}</span>`;
-
-      cell.append(top, input, hints);
-      labParamGrid.append(cell);
-    });
   }
 
   // Amp ADSR sliders
@@ -566,6 +465,171 @@ function renderLabControls() {
     labVoiceGrid.append(fenvWrap, ftWrap, gainWrap, monoBtn);
   }
 
+  // LFO Modulation controls (WAVE, RATE, DEPTH, TARGET)
+  if (labLfoGrid) {
+    labLfoGrid.innerHTML = '';
+
+    // LFO Wave
+    const waveWrap = document.createElement('label');
+    waveWrap.className = 'mini-slider';
+    const waveHead = document.createElement('span');
+    waveHead.className = 'mini-slider-head';
+    const waveVal = document.createElement('span');
+    waveVal.textContent = LFO_WAVES[labState.lfo.wave]?.label ?? 'SIN';
+    waveHead.append(document.createTextNode('LFO WAVE'), waveVal);
+    const waveSel = document.createElement('select');
+    waveSel.className = 'mini-select';
+    LFO_WAVES.forEach((w, idx) => {
+      const opt = document.createElement('option');
+      opt.value = String(idx);
+      opt.textContent = w.label;
+      waveSel.append(opt);
+    });
+    waveSel.value = String(labState.lfo.wave);
+    waveSel.addEventListener('change', () => {
+      labState.lfo.wave = Number(waveSel.value);
+      waveVal.textContent = LFO_WAVES[labState.lfo.wave]?.label ?? 'SIN';
+      updateLabJson();
+    });
+    waveWrap.append(waveHead, waveSel);
+
+    // LFO Rate
+    const rateWrap = document.createElement('label');
+    rateWrap.className = 'mini-slider';
+    const rateHead = document.createElement('span');
+    rateHead.className = 'mini-slider-head';
+    const rateVal = document.createElement('span');
+    rateVal.textContent = `${labState.lfo.rateHz.toFixed(1)}Hz`;
+    rateHead.append(document.createTextNode('LFO RATE'), rateVal);
+    const rateRange = document.createElement('input');
+    rateRange.type = 'range';
+    rateRange.min = '0.1';
+    rateRange.max = '30';
+    rateRange.step = '0.1';
+    rateRange.value = String(labState.lfo.rateHz);
+    rateRange.addEventListener('input', () => {
+      labState.lfo.rateHz = Number(rateRange.value);
+      rateVal.textContent = `${labState.lfo.rateHz.toFixed(1)}Hz`;
+      updateLabJson();
+    });
+    rateWrap.append(rateHead, rateRange);
+
+    // LFO Depth
+    const isPitchDest = labState.lfo.dest === 1;
+    const depthWrap = document.createElement('label');
+    depthWrap.className = 'mini-slider';
+    const depthHead = document.createElement('span');
+    depthHead.className = 'mini-slider-head';
+    const depthVal = document.createElement('span');
+    const formatDepth = (v) => (isPitchDest ? `${v > 0 ? '+' : ''}${Number(v.toFixed(2))}st` : String(Math.round(v)));
+    depthVal.textContent = formatDepth(labState.lfo.depth);
+    depthHead.append(document.createTextNode('LFO DEPTH'), depthVal);
+    const depthRange = document.createElement('input');
+    depthRange.type = 'range';
+    depthRange.min = isPitchDest ? '-12' : '-127';
+    depthRange.max = isPitchDest ? '12' : '127';
+    depthRange.step = isPitchDest ? '0.05' : '1';
+    depthRange.value = String(labState.lfo.depth);
+    depthRange.addEventListener('input', () => {
+      labState.lfo.depth = Number(depthRange.value);
+      depthVal.textContent = formatDepth(labState.lfo.depth);
+      updateLabJson();
+    });
+    depthWrap.append(depthHead, depthRange);
+
+    // LFO Target
+    const targetWrap = document.createElement('label');
+    targetWrap.className = 'mini-slider';
+    const targetHead = document.createElement('span');
+    targetHead.className = 'mini-slider-head';
+    const targetOpts = [
+      { value: 0, short: 'OFF', label: 'OFF' },
+      { value: 1, short: 'PITCH', label: 'PITCH' },
+      { value: 2, short: 'CUT', label: 'CUTOFF' },
+      { value: 3, short: 'AMP', label: 'AMP' },
+      { value: 4, short: 'PAN', label: 'PAN' },
+      ...labDynamicParams.slice(0, 8).map((d, slot) => ({
+        value: 5 + slot,
+        short: `E${slot}`,
+        label: `E${slot} · ${d.label}`,
+      })),
+    ];
+    const currentTarget = targetOpts.find((o) => o.value === labState.lfo.dest) ?? targetOpts[0];
+    const targetVal = document.createElement('span');
+    targetVal.textContent = currentTarget.short;
+    targetHead.append(document.createTextNode('LFO TARGET'), targetVal);
+    const targetSel = document.createElement('select');
+    targetSel.className = 'mini-select';
+    labLfoTargetSelect = targetSel;
+    for (const optDef of targetOpts) {
+      const opt = document.createElement('option');
+      opt.value = String(optDef.value);
+      opt.textContent = optDef.label;
+      targetSel.append(opt);
+    }
+    targetSel.value = String(labState.lfo.dest);
+    targetSel.addEventListener('change', () => {
+      const prevDest = labState.lfo.dest;
+      labState.lfo.dest = Number(targetSel.value);
+      if (labState.lfo.dest === 1 && Math.abs(labState.lfo.depth) > 12) {
+        labState.lfo.depth = Math.sign(labState.lfo.depth) * 0.5;
+      } else if (prevDest === 1 && labState.lfo.dest !== 1 && Math.abs(labState.lfo.depth) > 0 && Math.abs(labState.lfo.depth) < 1) {
+        labState.lfo.depth = Math.sign(labState.lfo.depth) * 24;
+      }
+      renderLabControls();
+    });
+    targetWrap.append(targetHead, targetSel);
+
+    labLfoGrid.append(waveWrap, rateWrap, depthWrap, targetWrap);
+  }
+
+  // Stereo Send FX sliders (CHORUS, DELAY, REVERB)
+  if (labFxGrid) {
+    labFxGrid.innerHTML = '';
+    const fxDefs = [
+      { key: 'chorus', label: 'CHORUS' },
+      { key: 'delay', label: 'DELAY' },
+      { key: 'reverb', label: 'REVERB' },
+    ];
+    for (const def of fxDefs) {
+      const wrap = document.createElement('label');
+      wrap.className = 'mini-slider';
+      const head = document.createElement('span');
+      head.className = 'mini-slider-head';
+      const valSpan = document.createElement('span');
+      valSpan.textContent = `${labState.sends[def.key]}%`;
+      head.append(document.createTextNode(def.label), valSpan);
+
+      const range = document.createElement('input');
+      range.type = 'range';
+      range.min = '0';
+      range.max = '100';
+      range.step = '1';
+      range.value = String(labState.sends[def.key]);
+      range.addEventListener('input', () => {
+        labState.sends[def.key] = Number(range.value);
+        valSpan.textContent = `${range.value}%`;
+        updateLabJson();
+      });
+
+      wrap.append(head, range);
+      labFxGrid.append(wrap);
+    }
+  }
+
+  // Synchronize 8 dynamic parameter knobs (#lab-param-0..7) and LFO E0..E7 labels in place
+  if (labParamGrid) {
+    labDynamicParams = syncLabParamGrid(
+      { doc: document, paramGrid: labParamGrid, lfoTargetSelect: labLfoTargetSelect },
+      wasmHost,
+      labState,
+      (nextDyn) => {
+        labDynamicParams = nextDyn;
+        updateLabJson();
+      },
+    );
+  }
+
   updateLabJson();
 }
 
@@ -597,12 +661,29 @@ function selectLabEngine(engineIndex, presetIndex = 0) {
 
 function buildMotifEvents(motif, singleMidi = 60) {
   const stepFrames = Math.round(SAMPLE_RATE * 0.145);
+  const fxTailFrames =
+    labState && labState.sends && (labState.sends.delay > 0 || labState.sends.reverb > 0)
+      ? Math.round(SAMPLE_RATE * 1.0)
+      : 0;
   const events = [];
   if (motif === 'note') {
     const gate = Math.round(SAMPLE_RATE * 0.55);
     events.push({ frame: 0, type: 'on', note: singleMidi, vel: 112 });
     events.push({ frame: gate, type: 'off', note: singleMidi });
-    return { events, totalFrames: Math.round(SAMPLE_RATE * 1.4), label: `Note ${singleMidi}` };
+    return { events, totalFrames: Math.round(SAMPLE_RATE * 1.4) + fxTailFrames, label: `Note ${singleMidi}` };
+  }
+  if (labState && labState.engineId === 'drum') {
+    const drumBeat = [36, 42, 38, 46, 42, 36, 39, 42];
+    drumBeat.forEach((n, idx) => {
+      const start = idx * stepFrames;
+      events.push({ frame: start, type: 'on', note: n, vel: idx % 2 === 0 ? 116 : 92 });
+      events.push({ frame: start + Math.round(stepFrames * 0.75), type: 'off', note: n });
+    });
+    return {
+      events,
+      totalFrames: drumBeat.length * stepFrames + Math.round(SAMPLE_RATE * 0.7) + fxTailFrames,
+      label: 'Drum Groove',
+    };
   }
   if (motif === 'chord') {
     const chord = [60, 64, 67, 71];
@@ -611,7 +692,7 @@ function buildMotifEvents(motif, singleMidi = 60) {
       events.push({ frame: 0, type: 'on', note: n, vel: 94 });
       events.push({ frame: gate, type: 'off', note: n });
     }
-    return { events, totalFrames: Math.round(SAMPLE_RATE * 2.2), label: 'Cmaj7 Chord' };
+    return { events, totalFrames: Math.round(SAMPLE_RATE * 2.2) + fxTailFrames, label: 'Cmaj7 Chord' };
   }
   if (motif === 'arp') {
     const notes = [60, 64, 67, 71, 72, 71, 67, 64];
@@ -620,7 +701,11 @@ function buildMotifEvents(motif, singleMidi = 60) {
       events.push({ frame: start, type: 'on', note: n, vel: idx % 4 === 0 ? 114 : 96 });
       events.push({ frame: start + Math.round(stepFrames * 0.8), type: 'off', note: n });
     });
-    return { events, totalFrames: notes.length * stepFrames + Math.round(SAMPLE_RATE * 0.75), label: 'Arp Run' };
+    return {
+      events,
+      totalFrames: notes.length * stepFrames + Math.round(SAMPLE_RATE * 0.75) + fxTailFrames,
+      label: 'Arp Run',
+    };
   }
   // default: acid bassline motif
   const notes = [48, 48, 55, 51, 53, 55, 46, 43];
@@ -629,7 +714,11 @@ function buildMotifEvents(motif, singleMidi = 60) {
     events.push({ frame: start, type: 'on', note: n, vel: idx % 3 === 0 ? 118 : 94 });
     events.push({ frame: start + Math.round(stepFrames * 0.72), type: 'off', note: n });
   });
-  return { events, totalFrames: notes.length * stepFrames + Math.round(SAMPLE_RATE * 0.7), label: 'Acid Line' };
+  return {
+    events,
+    totalFrames: notes.length * stepFrames + Math.round(SAMPLE_RATE * 0.7) + fxTailFrames,
+    label: 'Acid Line',
+  };
 }
 
 function playLabSynthesis(motif, singleMidi = 60) {
@@ -694,42 +783,7 @@ function loadRecipeIntoLab(recipe) {
   }
 
   selectLabEngine(engIdx, presetIdx);
-
-  if (recipe.amp) {
-    if (typeof recipe.amp.attack === 'number') labState.amp.attack = recipe.amp.attack;
-    if (typeof recipe.amp.decay === 'number') labState.amp.decay = recipe.amp.decay;
-    if (typeof recipe.amp.sustain === 'number') labState.amp.sustain = recipe.amp.sustain;
-    if (typeof recipe.amp.release === 'number') labState.amp.release = recipe.amp.release;
-  }
-  if (typeof recipe.fenv === 'number') labState.fenv = recipe.fenv;
-  if (typeof recipe.mono === 'boolean') labState.mono = recipe.mono;
-  if (typeof recipe.gainDb === 'number') labState.gainDb = Math.max(-18, Math.min(12, Math.round(recipe.gainDb)));
-  if (typeof recipe.filterType === 'string') {
-    const fIdx = FILTER_TYPES.indexOf(recipe.filterType.toLowerCase());
-    if (fIdx >= 0) labState.filterTypeIndex = fIdx;
-  }
-
-  if (recipe.params && typeof recipe.params === 'object') {
-    // Pass 1: apply E0 first so dynamic descriptors refresh for E1..E7
-    for (let pass = 0; pass < 2; pass++) {
-      const dyn = wasmHost.getDynamicParams(labState);
-      for (const [k, raw] of Object.entries(recipe.params)) {
-        const slot = dyn.findIndex(
-          (d, i) => d.label.toLowerCase() === k.toLowerCase() || `e${i}` === k.toLowerCase(),
-        );
-        if (slot < 0) continue;
-        if (pass === 0 && slot !== 0) continue;
-        const desc = dyn[slot];
-        if (typeof raw === 'string' && Array.isArray(desc.names)) {
-          const enumIdx = desc.names.findIndex((n) => n.toLowerCase() === raw.toLowerCase());
-          if (enumIdx >= 0) labState.params[slot] = desc.min + enumIdx;
-        } else if (typeof raw === 'number' && Number.isFinite(raw)) {
-          labState.params[slot] = Math.round(raw);
-        }
-      }
-    }
-  }
-
+  applyRecipeToLabState(wasmHost, labState, recipe);
   renderLabControls();
   document.getElementById('patch-lab')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   playLabSynthesis('arp');

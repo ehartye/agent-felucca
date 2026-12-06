@@ -54,9 +54,49 @@ jobs:
         with:
           path: site/dist
 
+  wasm-toolchain:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Setup Emscripten 3.1.74
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: '3.1.74'
+          actions-cache-folder: 'emsdk-cache'
+
+      - name: Setup Python 3.14
+        id: py314
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Verify Emscripten WASM rebuild and 122/122 upstream 44.1 kHz parity
+        env:
+          FELUCCA_BACKEND: emcc
+          FELUCCA_PYTHON: ${{ steps.py314.outputs.python-path }}
+        run: npm run test:toolchain
+
+      - name: Verify Docker Emscripten container WASM rebuild
+        env:
+          FELUCCA_BACKEND: docker
+        run: |
+          node scripts/build-wasm.mjs --out /tmp/felucca-docker.wasm
+          node scripts/verify-wasm.mjs /tmp/felucca-docker.wasm
+
   deploy:
     if: github.event_name != 'pull_request'
-    needs: build
+    needs: [build, wasm-toolchain]
     runs-on: ubuntu-latest
     permissions:
       pages: write

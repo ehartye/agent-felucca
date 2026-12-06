@@ -56,6 +56,20 @@ const PATTERN_ENTRIES = [
     cliCommand: 'node scripts/felucca.mjs render examples/showcase/cathedral-tonewheel.pattern.json --out cathedral-tonewheel.wav --manifest',
   },
   {
+    id: 'neon-groovebox',
+    title: 'Neon Groovebox 909',
+    description: 'Full 4-track groovebox: DRUM Club 909 beat with hi-hat choke, FM6 DX slap bass, tempo-synced LFO ANALOG acid lead, and PHASE chords into stereo delay & reverb.',
+    recipeRel: 'examples/showcase/neon-groovebox.pattern.json',
+    cliCommand: 'node scripts/felucca.mjs render examples/showcase/neon-groovebox.pattern.json --out neon-groovebox.wav --manifest',
+  },
+  {
+    id: 'silk-road-resonator',
+    title: 'Silk Road Resonator',
+    description: 'Modal groovebox showcase: plucked PHYS Koto waveguide, warm WHEEL reed harmonium with vibrato LFO, FM6 Glass Bells, and DRUM Electro percussion in hall reverb.',
+    recipeRel: 'examples/showcase/silk-road-resonator.pattern.json',
+    cliCommand: 'node scripts/felucca.mjs render examples/showcase/silk-road-resonator.pattern.json --out silk-road-resonator.wav --manifest',
+  },
+  {
     id: 'crystal-marimba',
     title: 'Crystal Marimba + WASM Trio',
     description: 'Zero-C-compiler custom Float32 JS engine (crystal-marimba) mixed natively alongside compiled WASM ANALOG sub bass and WHEEL flute.',
@@ -109,6 +123,27 @@ const SPOTLIGHT_ENTRIES = [
     description: 'Clocked metallic noise generator with key-tracked resonant filter for percussion and textures.',
     recipeRel: 'examples/showcase/spot-noise.patch.json',
     cliCommand: 'node scripts/felucca.mjs render examples/showcase/spot-noise.patch.json --out spot-noise.wav',
+  },
+  {
+    id: 'spot-fm6',
+    title: 'FM6 · Electric Piano Chorus',
+    description: 'Clean-room 6-operator phase-modulation synth with subtle pitch vibrato LFO and stereo chorus/reverb sends.',
+    recipeRel: 'examples/showcase/spot-fm6.patch.json',
+    cliCommand: 'node scripts/felucca.mjs render examples/showcase/spot-fm6.patch.json --out spot-fm6.wav',
+  },
+  {
+    id: 'spot-phys',
+    title: 'PHYS · Plucked Koto Waveguide',
+    description: 'Waveguide & modal physical modeling synth with pick-position comb, dispersion stiffness, and resonant body.',
+    recipeRel: 'examples/showcase/spot-phys.patch.json',
+    cliCommand: 'node scripts/felucca.mjs render examples/showcase/spot-phys.patch.json --out spot-phys.wav',
+  },
+  {
+    id: 'spot-drum',
+    title: 'DRUM · Club 909 Choke Groove',
+    description: '8-voice synthesized drum kit using named drum note aliases with automatic closed/open hi-hat choke.',
+    recipeRel: 'examples/showcase/spot-drum.patch.json',
+    cliCommand: 'node scripts/felucca.mjs render examples/showcase/spot-drum.patch.json --out spot-drum.wav',
   },
 ];
 
@@ -212,7 +247,7 @@ export async function buildSite(options = {}) {
   const customEngineFilename = basename(customEngineAbs);
   copyFileSync(customEngineAbs, join(recipesDir, customEngineFilename));
 
-  // Shared registry with 6 WASM engines + crystal-marimba
+  // Shared registry with 9 WASM engines + crystal-marimba
   const registry = await EngineRegistry.create();
   const customEngine = await loadJsEngine(customEngineAbs);
   registry.registerJsEngine(customEngine);

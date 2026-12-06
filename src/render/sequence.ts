@@ -1,5 +1,13 @@
 import { P_INDEX, type EngineMeta, type PresetDesc } from '../engine/types.ts';
-import type { AmpConfig, FilterType, ResolvedParam, ValidatedPatch } from '../schema/patch.ts';
+import type {
+  AmpConfig,
+  FilterType,
+  ResolvedParam,
+  ValidatedFx,
+  ValidatedLfo,
+  ValidatedPatch,
+  ValidatedSends,
+} from '../schema/patch.ts';
 import type { ValidatedPattern, ValidatedTrack } from '../schema/pattern.ts';
 import { SAMPLE_RATE } from '../wasm/host.ts';
 
@@ -46,6 +54,8 @@ export interface CompiledTrackConfig {
   readonly mono?: boolean;
   readonly gainDb: number;
   readonly pan: number;
+  readonly lfo?: ValidatedLfo;
+  readonly sends?: ValidatedSends;
 }
 
 export interface CompiledSequence {
@@ -53,6 +63,7 @@ export interface CompiledSequence {
   readonly bodyFrames: number;
   readonly tailFrames: number;
   readonly totalFrames: number;
+  readonly fx?: ValidatedFx;
   readonly tracks: readonly CompiledTrackConfig[];
   readonly events: readonly SequenceEvent[];
 }
@@ -74,6 +85,30 @@ function estimateReleaseTailSec(tracks: readonly CompiledTrackConfig[]): number 
   const relTicks = 1 + Math.floor((maxRel * maxRel * maxRel) / 1024);
   const rawSec = ((relTicks * 32) / SAMPLE_RATE) * 1.5 + 0.15;
   return Math.max(0.25, Math.min(2.5, rawSec));
+}
+
+function estimateEffectiveTailSec(
+  tracks: readonly CompiledTrackConfig[],
+  fx: ValidatedFx | undefined,
+): number {
+  const baseTailSec = estimateReleaseTailSec(tracks);
+  const hasChorus = tracks.some((t) => (t.sends?.chorus ?? 0) > 0);
+  const hasDelay = tracks.some((t) => (t.sends?.delay ?? 0) > 0);
+  const hasReverb = tracks.some((t) => (t.sends?.reverb ?? 0) > 0);
+  if (!hasChorus && !hasDelay && !hasReverb) {
+    return baseTailSec;
+  }
+
+  const chorusTailSec = hasChorus ? 0.35 : 0;
+  const delaySec = fx?.delaySec ?? 0.375;
+  const delayFeedback = fx?.delayFeedback ?? 45;
+  const delayTailSec = hasDelay
+    ? Math.max(0.8, delaySec * (2 + Math.round(delayFeedback / 20)))
+    : 0;
+  const reverbSize = fx?.reverbSize ?? 60;
+  const reverbTailSec = hasReverb ? 1.2 + (reverbSize / 100) * 1.6 : 0;
+
+  return Math.min(4.0, Math.max(baseTailSec, chorusTailSec, delayTailSec, reverbTailSec));
 }
 
 function buildTrackBaselineParams(track: CompiledTrackConfig): Map<number, number> {
@@ -137,6 +172,8 @@ export function compilePatchSequence(
     mono: patch.mono,
     gainDb: patch.gainDb,
     pan: patch.pan,
+    ...(patch.lfo !== undefined ? { lfo: patch.lfo } : {}),
+    ...(patch.sends !== undefined ? { sends: patch.sends } : {}),
   };
 
   const notes = patch.preview?.notes ?? [60];
@@ -175,7 +212,7 @@ export function compilePatchSequence(
 
   events.push({ frame: bodyFrames, trackIndex: 0, order: 3, type: 'allNotesOff' });
 
-  const tailSec = options.tailSec ?? estimateReleaseTailSec([track]);
+  const tailSec = options.tailSec ?? estimateEffectiveTailSec([track], patch.fx);
   const tailFrames = Math.max(0, Math.round(tailSec * sampleRate));
 
   return {
@@ -183,6 +220,7 @@ export function compilePatchSequence(
     bodyFrames,
     tailFrames,
     totalFrames: bodyFrames + tailFrames,
+    ...(patch.fx !== undefined ? { fx: patch.fx } : {}),
     tracks: [track],
     events: sortEvents(events),
   };
@@ -207,6 +245,8 @@ export function compilePatternSequence(
     mono: t.mono,
     gainDb: t.gainDb,
     pan: t.pan,
+    ...(t.lfo !== undefined ? { lfo: t.lfo } : {}),
+    ...(t.sends !== undefined ? { sends: t.sends } : {}),
   }));
 
   const maxTrackSteps = trackList.reduce((acc, t) => Math.max(acc, t.steps.length), 1);
@@ -303,7 +343,7 @@ export function compilePatternSequence(
     events.push({ frame: bodyFrames, trackIndex, order: 3, type: 'allNotesOff' });
   }
 
-  const tailSec = options.tailSec ?? estimateReleaseTailSec(compiledTracks);
+  const tailSec = options.tailSec ?? estimateEffectiveTailSec(compiledTracks, pattern.fx);
   const tailFrames = Math.max(0, Math.round(tailSec * sampleRate));
 
   return {
@@ -311,6 +351,7 @@ export function compilePatternSequence(
     bodyFrames,
     tailFrames,
     totalFrames: bodyFrames + tailFrames,
+    ...(pattern.fx !== undefined ? { fx: pattern.fx } : {}),
     tracks: compiledTracks,
     events: sortEvents(events),
   };

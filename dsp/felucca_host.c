@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: MIT
  * Copyright (c) 2026 agent-felucca contributors
  *
- * Clean-room freestanding C99 WASM synthesizer host for Felucca-Engines (MIT).
+ * Clean-room freestanding C99 WASM synthesizer host for Felucca-Engines (MIT)
+ * plus clean-room MIT FM6, PHYS, and DRUM engines, per-part LFO modulation,
+ * and unified stereo Chorus / 2.0s Delay / Schroeder-Moorer Reverb send bus.
  * Zero libc / libm / WASI imports.
  */
 #include <stddef.h>
@@ -19,25 +21,73 @@
 #endif
 
 #if !defined(__EMSCRIPTEN__)
-/* Freestanding memset/memcpy (compiled with -fno-builtin). */
+/* Fast word-unrolled freestanding memset/memcpy (compiled with -fno-builtin).
+ * Empty inline asm barriers prevent LLVM LoopIdiomRecognize from lowering
+ * memset/memcpy bodies into recursive self-calls while emitting 0 instructions. */
 void *memset(void *s, int c, size_t n)
 {
-    volatile uint8_t *p = (volatile uint8_t *)s;
-    uint8_t v = (uint8_t)c;
-    size_t i;
-    for (i = 0; i < n; i++) {
-        p[i] = v;
+    uint8_t *p = (uint8_t *)s;
+    uint8_t b = (uint8_t)c;
+    uint64_t w = (uint64_t)b * 0x0101010101010101ULL;
+    while (n > 0u && ((uintptr_t)p & 7u)) {
+        *p++ = b;
+        n--;
+    }
+    {
+        uint64_t *pw = (uint64_t *)p;
+        while (n >= 32u) {
+            __asm__ __volatile__("" : "+r"(pw));
+            pw[0] = w;
+            pw[1] = w;
+            pw[2] = w;
+            pw[3] = w;
+            pw += 4;
+            n -= 32u;
+        }
+        while (n >= 8u) {
+            __asm__ __volatile__("" : "+r"(pw));
+            *pw++ = w;
+            n -= 8u;
+        }
+        p = (uint8_t *)pw;
+    }
+    while (n > 0u) {
+        __asm__ __volatile__("" : "+r"(p));
+        *p++ = b;
+        n--;
     }
     return s;
 }
 
 void *memcpy(void *d, const void *s, size_t n)
 {
-    volatile uint8_t *dst = (volatile uint8_t *)d;
+    uint8_t *dst = (uint8_t *)d;
     const uint8_t *src = (const uint8_t *)s;
-    size_t i;
-    for (i = 0; i < n; i++) {
-        dst[i] = src[i];
+    if ((((uintptr_t)dst | (uintptr_t)src) & 3u) == 0u) {
+        uint32_t *dw = (uint32_t *)dst;
+        const uint32_t *sw = (const uint32_t *)src;
+        while (n >= 16u) {
+            __asm__ __volatile__("" : "+r"(dw));
+            dw[0] = sw[0];
+            dw[1] = sw[1];
+            dw[2] = sw[2];
+            dw[3] = sw[3];
+            dw += 4;
+            sw += 4;
+            n -= 16u;
+        }
+        while (n >= 4u) {
+            __asm__ __volatile__("" : "+r"(dw));
+            *dw++ = *sw++;
+            n -= 4u;
+        }
+        dst = (uint8_t *)dw;
+        src = (const uint8_t *)sw;
+    }
+    while (n > 0u) {
+        __asm__ __volatile__("" : "+r"(dst));
+        *dst++ = *src++;
+        n--;
     }
     return d;
 }
@@ -84,6 +134,182 @@ typedef struct track {
 
 static track_t trk[NPART];
 
+/* ------------------------------------ Freestanding Float Math Helpers --- */
+static inline float fl_fabsf(float x)
+{
+    return x < 0.0f ? -x : x;
+}
+
+static inline float fl_clampf(float x, float lo, float hi)
+{
+    return x < lo ? lo : (x > hi ? hi : x);
+}
+
+static inline float fl_wrap01(float p)
+{
+    int32_t ip = (int32_t)p;
+    float f = p - (float)ip;
+    if (f < 0.0f) {
+        f += 1.0f;
+    } else if (f >= 1.0f) {
+        f -= 1.0f;
+    }
+    return f;
+}
+
+/* Quadrant-folded 9th-degree minimax sine: sin(2 * pi * phase). Zero imports. */
+static inline float fl_sin2pi(float phase)
+{
+    float u = fl_wrap01(phase);
+    float z, z2;
+    if (u >= 0.5f) {
+        u -= 1.0f;
+    }
+    if (u > 0.25f) {
+        u = 0.5f - u;
+    } else if (u < -0.25f) {
+        u = -0.5f - u;
+    }
+    z = 4.0f * u; /* [-1, 1] -> sin((pi / 2) * z) */
+    z2 = z * z;
+    return z * (1.57079633f + z2 * (-0.64596410f + z2 * (0.07969263f + z2 * (-0.00468175f + z2 * 0.00015689f))));
+}
+
+static inline float fl_cos2pi(float phase)
+{
+    return fl_sin2pi(phase + 0.25f);
+}
+
+/* 2^x over float32 range via integer exponent construction + 5th-order polynomial. */
+static inline float fl_exp2f(float x)
+{
+    int32_t xi, n;
+    float f, p;
+    union {
+        uint32_t u;
+        float f;
+    } scale;
+    x = fl_clampf(x, -126.0f, 126.0f);
+    xi = (int32_t)x;
+    n = (x < (float)xi) ? (xi - 1) : xi;
+    f = x - (float)n;
+    p = 1.0f + f * (0.69314718f + f * (0.24022651f + f * (0.05550411f + f * (0.00961813f + f * 0.00150407f))));
+    scale.u = (uint32_t)(n + 127) << 23;
+    return p * scale.f;
+}
+
+/* C1-continuous Pade [3/2] hyperbolic tangent saturator clamped cleanly at +-1.0f. */
+static inline float fl_tanhf(float x)
+{
+    float ax, x2;
+    if (!(x == x)) {
+        return 0.0f;
+    }
+    ax = x < 0.0f ? -x : x;
+    if (ax >= 3.0f) {
+        return x < 0.0f ? -1.0f : 1.0f;
+    }
+    x2 = x * x;
+    return (x * (27.0f + x2)) / (27.0f + 9.0f * x2);
+}
+
+/* Maps Q8 cutoff (0 .. 127<<8) exponentially to 30 Hz .. ~18.5 kHz. */
+static inline float fl_cutoff_hz(int32_t cut_q8)
+{
+    float norm = fl_clampf((float)cut_q8 * (1.0f / 32512.0f), 0.0f, 1.0f);
+    return 30.0f * fl_exp2f(norm * 9.268f);
+}
+
+static inline uint32_t fl_part_idx(const track_t *t)
+{
+    return (uint32_t)(t - trk) % NPART;
+}
+
+static inline uint32_t fl_voice_idx(const track_t *t, const voice_t *v)
+{
+    return (uint32_t)(v - t->v) % NVOICE;
+}
+
+/* ---------------------------- Extended MIT Engine Per-Part State Union --- */
+typedef struct {
+    float ph[6];
+    float fb0;
+    float fb1;
+    float mod_env;
+    float lp1;
+    float lp2;
+} fm6_voice_ext_t;
+
+typedef struct {
+    fm6_voice_ext_t v[NVOICE];
+} fm6_part_t;
+
+#define PHYS_DELAY_LEN 2560u
+#define PHYS_SYMP_LEN 1024u
+#define PHYS_NMODES 6u
+#define PHYS_NSYMP 3u
+#define PHYS_SPACE_LEN 1536u
+
+typedef struct {
+    float wg[PHYS_DELAY_LEN];
+    uint32_t wg_pos;
+    uint32_t exc_rem;
+    uint32_t exc_total;
+    uint32_t rng;
+    float lp_state;
+    float ap_x1;
+    float ap_y1;
+    float dc_x1;
+    float dc_y1;
+    float bow_vel;
+    float mode_u[PHYS_NMODES];
+    float mode_v[PHYS_NMODES];
+    float symp_buf[PHYS_NSYMP][PHYS_SYMP_LEN];
+    uint32_t symp_pos[PHYS_NSYMP];
+    float symp_lp[PHYS_NSYMP];
+    float body_u[2];
+    float body_v[2];
+} phys_voice_ext_t;
+
+typedef struct {
+    phys_voice_ext_t v[NVOICE];
+    float space_l[PHYS_SPACE_LEN];
+    uint32_t space_pos;
+    float space_lp;
+} phys_part_t;
+
+typedef struct {
+    uint8_t lane;
+    int8_t note_semi_off;
+    float ph[6];
+    float env_amp;
+    float env_pitch;
+    float env_fast;
+    float env_noise;
+    uint32_t sample_age;
+    uint32_t rng;
+    uint32_t lfsr;
+    float hold_val;
+    float hold_phase;
+    float bp_ic1;
+    float bp_ic2;
+    float hp_x1;
+    float hp_y1;
+    float lp_state;
+} drum_voice_ext_t;
+
+typedef struct {
+    drum_voice_ext_t v[NVOICE];
+} drum_part_t;
+
+typedef union {
+    fm6_part_t fm6;
+    phys_part_t phys;
+    drum_part_t drum;
+} part_ext_t;
+
+static part_ext_t ext_mem[NPART];
+
 #include "../vendor/felucca-engines/src/dsp.c"
 #include "../vendor/felucca-engines/src/eng_analog.c"
 #include "../vendor/felucca-engines/src/eng_phase.c"
@@ -91,6 +317,9 @@ static track_t trk[NPART];
 #include "../vendor/felucca-engines/src/eng_trio.c"
 #include "../vendor/felucca-engines/src/eng_wheel.c"
 #include "../vendor/felucca-engines/src/eng_noise.c"
+#include "eng_fm6.c"
+#include "eng_phys.c"
+#include "eng_drum.c"
 
 typedef struct {
     const char *id;
@@ -104,18 +333,130 @@ static const engine_entry_t ENGINES[] = {
     {"trio",   &ENG_TRIO},
     {"wheel",  &ENG_WHEEL},
     {"noise",  &ENG_NOISE},
+    {"fm6",    &ENG_FM6},
+    {"phys",   &ENG_PHYS},
+    {"drum",   &ENG_DRUM},
 };
 #define NENGINE ((uint32_t)(sizeof(ENGINES) / sizeof(ENGINES[0])))
+
+/* ------------------------------------------- Per-Part LFO & Send State --- */
+enum {
+    LFO_WAVE_SIN = 0,
+    LFO_WAVE_TRI = 1,
+    LFO_WAVE_SAW = 2,
+    LFO_WAVE_SQR = 3,
+    LFO_WAVE_SH  = 4
+};
+
+enum {
+    LFO_DEST_NONE   = 0,
+    LFO_DEST_PITCH  = 1,
+    LFO_DEST_CUTOFF = 2,
+    LFO_DEST_AMP    = 3,
+    LFO_DEST_PAN    = 4,
+    LFO_DEST_E0     = 5,
+    LFO_DEST_E7     = 12
+};
+
+typedef struct {
+    uint8_t wave;
+    uint8_t dest;
+    uint8_t sh_ready;
+    int32_t rate_milli_hz;
+    int32_t depth_q8;
+    float phase;
+    float inc_block;
+    float sh_val;
+    uint32_t rng;
+} part_lfo_t;
+
+typedef struct {
+    int32_t chorus_q15;
+    int32_t delay_q15;
+    int32_t reverb_q15;
+} part_fx_send_t;
+
+static part_lfo_t part_lfo[NPART];
+static part_fx_send_t part_fx[NPART];
+static uint8_t fx_active = 0;
+
+/* ------------------------------- Stereo Chorus / Delay / Reverb State --- */
+#define FX_CHORUS_CAP 2048u
+#define FX_DELAY_MAX  96000u
+#define FX_DELAY_CAP  96004u
+#define FX_NCOMB      4u
+#define FX_NALLPASS   2u
+#define FX_COMB_CAP   1536u
+#define FX_AP_CAP     640u
+
+static const uint32_t REV_COMB_LEN_L[FX_NCOMB] = {1217u, 1297u, 1399u, 1483u};
+static const uint32_t REV_COMB_LEN_R[FX_NCOMB] = {1249u, 1321u, 1427u, 1511u};
+static const uint32_t REV_AP_LEN_L[FX_NALLPASS] = {607u, 479u};
+static const uint32_t REV_AP_LEN_R[FX_NALLPASS] = {631u, 503u};
+
+typedef struct {
+    /* Chorus */
+    float cho_l[FX_CHORUS_CAP];
+    float cho_r[FX_CHORUS_CAP];
+    uint32_t cho_pos;
+    float cho_ph1;
+    float cho_ph2;
+    float cho_hp_xl;
+    float cho_hp_yl;
+    float cho_hp_xr;
+    float cho_hp_yr;
+
+    /* 2.0s Stereo Cross-Feedback Delay */
+    float dly_l[FX_DELAY_CAP];
+    float dly_r[FX_DELAY_CAP];
+    uint32_t dly_pos;
+    float dly_lp_l;
+    float dly_lp_r;
+    float dly_dc_xl;
+    float dly_dc_yl;
+    float dly_dc_xr;
+    float dly_dc_yr;
+
+    /* Stereo Schroeder/Moorer Reverb */
+    float comb_l[FX_NCOMB][FX_COMB_CAP];
+    float comb_r[FX_NCOMB][FX_COMB_CAP];
+    uint32_t comb_pos_l[FX_NCOMB];
+    uint32_t comb_pos_r[FX_NCOMB];
+    float comb_lp_l[FX_NCOMB];
+    float comb_lp_r[FX_NCOMB];
+
+    float ap_l[FX_NALLPASS][FX_AP_CAP];
+    float ap_r[FX_NALLPASS][FX_AP_CAP];
+    uint32_t ap_pos_l[FX_NALLPASS];
+    uint32_t ap_pos_r[FX_NALLPASS];
+} fx_state_t;
+
+static fx_state_t fx_st;
+static uint32_t fx_delay_samples = 18000u; /* 375 ms default */
+static int32_t fx_delay_fb_q15 = 14745;    /* ~45% */
+static int32_t fx_rev_size_q15 = 19660;    /* ~60% */
+static int32_t fx_rev_damp_q15 = 13107;    /* ~40% */
 
 static uint32_t vage = 0;
 static float out_l[MAX_RENDER_FRAMES];
 static float out_r[MAX_RENDER_FRAMES];
-static float fifo_l[CTL];
-static float fifo_r[CTL];
+
+/* External mix buses (0=dryL, 1=dryR, 2=choL, 3=choR, 4=dlyL, 5=dlyR, 6=revL, 7=revR). */
+#define NEXT_BUS 8u
+static float ext_mix_buf[NEXT_BUS][MAX_RENDER_FRAMES];
+
+static float fifo_dry_l[CTL];
+static float fifo_dry_r[CTL];
+static float fifo_cho_l[CTL];
+static float fifo_cho_r[CTL];
+static float fifo_dly_l[CTL];
+static float fifo_dly_r[CTL];
+static float fifo_rev_l[CTL];
+static float fifo_rev_r[CTL];
 static uint32_t fifo_pos = 0;
 static uint32_t fifo_avail = 0;
 
-static char engine_meta_buf[65536];
+static char engine_meta_buf[98304];
 static uint32_t engine_meta_len = 0;
 static uint8_t engine_meta_ready = 0;
 
@@ -420,6 +761,69 @@ static int32_t env_tick_48k(const track_t *t, voice_t *v)
     return v->env_out;
 }
 
+static void reset_part_lfo_seed(uint32_t part)
+{
+    uint32_t seed = 0x51F00D01u + part * 0x9E3779B9u;
+    part_lfo[part].phase = 0.0f;
+    part_lfo[part].sh_ready = 0u;
+    part_lfo[part].sh_val = 0.0f;
+    part_lfo[part].rng = seed ? seed : 1u;
+}
+
+static inline float lfo_next_sh(uint32_t *st)
+{
+    uint32_t x = *st;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    *st = x;
+    return ((float)(x >> 9) * (1.0f / 4194304.0f)) - 1.0f;
+}
+
+static float eval_part_lfo(part_lfo_t *lfo)
+{
+    float ph = lfo->phase;
+    float val = 0.0f;
+    switch (lfo->wave) {
+    case LFO_WAVE_SIN:
+        val = fl_sin2pi(ph);
+        break;
+    case LFO_WAVE_TRI:
+        if (ph < 0.25f) {
+            val = 4.0f * ph;
+        } else if (ph < 0.75f) {
+            val = 2.0f - 4.0f * ph;
+        } else {
+            val = 4.0f * ph - 4.0f;
+        }
+        break;
+    case LFO_WAVE_SAW:
+        val = 1.0f - 2.0f * ph;
+        break;
+    case LFO_WAVE_SQR:
+        val = ph < 0.5f ? 1.0f : -1.0f;
+        break;
+    default: /* LFO_WAVE_SH */
+        if (!lfo->sh_ready) {
+            lfo->sh_val = lfo_next_sh(&lfo->rng);
+            lfo->sh_ready = 1u;
+        }
+        val = lfo->sh_val;
+        break;
+    }
+
+    ph += lfo->inc_block;
+    while (ph >= 1.0f) {
+        ph -= 1.0f;
+        if (lfo->wave == LFO_WAVE_SH) {
+            lfo->sh_val = lfo_next_sh(&lfo->rng);
+            lfo->sh_ready = 1u;
+        }
+    }
+    lfo->phase = ph;
+    return val;
+}
+
 static void apply_engine_defaults(track_t *t, uint32_t engine_idx)
 {
     const engine_t *e = ENGINES[engine_idx].e;
@@ -449,6 +853,7 @@ static void clear_part_voices(uint32_t part)
     memset(t->has_pending, 0, sizeof(t->has_pending));
     memset(&drw_t[part], 0, sizeof(drw_t[part]));
     memset(drw_v[part], 0, sizeof(drw_v[part]));
+    memset(&ext_mem[part], 0, sizeof(ext_mem[part]));
 }
 
 static void voice_start(track_t *t, const engine_t *e, uint32_t vi, uint32_t note, uint32_t vel, int retrigger)
@@ -537,6 +942,158 @@ static inline float soft_clip_f32(float x)
     return x < 0.0f ? -y : y;
 }
 
+static inline float fx_read_chorus(const float *buf, uint32_t wpos, float delay_samples)
+{
+    float rpos = (float)wpos - delay_samples;
+    int32_t i0;
+    uint32_t idx0, idx1;
+    float frac;
+    while (rpos < 0.0f) {
+        rpos += (float)FX_CHORUS_CAP;
+    }
+    i0 = (int32_t)rpos;
+    frac = rpos - (float)i0;
+    idx0 = (uint32_t)i0 & (FX_CHORUS_CAP - 1u);
+    idx1 = (idx0 + 1u) & (FX_CHORUS_CAP - 1u);
+    return buf[idx0] + (buf[idx1] - buf[idx0]) * frac;
+}
+
+static void fx_process_sample(
+    float cho_in_l, float cho_in_r,
+    float dly_in_l, float dly_in_r,
+    float rev_in_l, float rev_in_r,
+    float *wet_out_l, float *wet_out_r)
+{
+    float cho_wet_l = 0.0f, cho_wet_r = 0.0f;
+    float dly_wet_l = 0.0f, dly_wet_r = 0.0f;
+    float rev_wet_l = 0.0f, rev_wet_r = 0.0f;
+
+    /* 1. Quadrature Stereo Chorus (~17.5 ms +- 4.5 ms) */
+    {
+        uint32_t cpos = fx_st.cho_pos;
+        float mod1_s = fl_sin2pi(fx_st.cho_ph1);
+        float mod1_c = fl_cos2pi(fx_st.cho_ph1);
+        float mod2_s = fl_sin2pi(fx_st.cho_ph2);
+        float mod2_c = fl_cos2pi(fx_st.cho_ph2);
+        float dl = 820.0f + 175.0f * mod1_s + 42.0f * mod2_s;
+        float dr = 860.0f + 175.0f * mod1_c - 42.0f * mod2_c;
+        float tl = fx_read_chorus(fx_st.cho_l, cpos, dl);
+        float tr = fx_read_chorus(fx_st.cho_r, cpos, dr);
+
+        fx_st.cho_l[cpos] = cho_in_l + tl * 0.14f;
+        fx_st.cho_r[cpos] = cho_in_r + tr * 0.14f;
+        fx_st.cho_pos = (cpos + 1u) & (FX_CHORUS_CAP - 1u);
+        fx_st.cho_ph1 = fl_wrap01(fx_st.cho_ph1 + (0.68f / (float)FS));
+        fx_st.cho_ph2 = fl_wrap01(fx_st.cho_ph2 + (1.93f / (float)FS));
+
+        /* 1-pole highpass (~90 Hz) keeps low-end tight */
+        fx_st.cho_hp_yl = tl - fx_st.cho_hp_xl + 0.988f * fx_st.cho_hp_yl;
+        fx_st.cho_hp_xl = tl;
+        fx_st.cho_hp_yr = tr - fx_st.cho_hp_xr + 0.988f * fx_st.cho_hp_yr;
+        fx_st.cho_hp_xr = tr;
+
+        cho_wet_l = fx_st.cho_hp_yl * 0.72f;
+        cho_wet_r = fx_st.cho_hp_yr * 0.72f;
+    }
+
+    /* 2. Stereo Cross-Feedback Delay (up to 96,000 samples = 2.0s at 48 kHz) */
+    {
+        uint32_t wpos = fx_st.dly_pos;
+        uint32_t d_samp = fx_delay_samples;
+        uint32_t rpos = (wpos + FX_DELAY_CAP - d_samp) % FX_DELAY_CAP;
+        float tap_l = fx_st.dly_l[rpos];
+        float tap_r = fx_st.dly_r[rpos];
+        float fb = (float)fx_delay_fb_q15 * (1.0f / 32768.0f);
+
+        /* Warm 1-pole tape HF roll-off (~6.5 kHz) + DC blocker */
+        fx_st.dly_lp_l += 0.58f * (tap_l - fx_st.dly_lp_l);
+        fx_st.dly_lp_r += 0.58f * (tap_r - fx_st.dly_lp_r);
+
+        {
+            float nl = dly_in_l + fx_st.dly_lp_r * fb;
+            float nr = dly_in_r * 0.82f + dly_in_l * 0.18f + fx_st.dly_lp_l * fb;
+            float yl = nl - fx_st.dly_dc_xl + 0.999f * fx_st.dly_dc_yl;
+            float yr = nr - fx_st.dly_dc_xr + 0.999f * fx_st.dly_dc_yr;
+            fx_st.dly_dc_xl = nl;
+            fx_st.dly_dc_yl = yl;
+            fx_st.dly_dc_xr = nr;
+            fx_st.dly_dc_yr = yr;
+            fx_st.dly_l[wpos] = fl_tanhf(yl);
+            fx_st.dly_r[wpos] = fl_tanhf(yr);
+        }
+        fx_st.dly_pos = (wpos + 1u) % FX_DELAY_CAP;
+        dly_wet_l = fx_st.dly_lp_l * 0.78f;
+        dly_wet_r = fx_st.dly_lp_r * 0.78f;
+    }
+
+    /* 3. Stereo Schroeder/Moorer Reverb (4 damped combs + 2 series allpasses/ch) */
+    {
+        float room_fb = 0.72f + 0.22f * ((float)fx_rev_size_q15 * (1.0f / 32767.0f));
+        float damp = 0.12f + 0.60f * ((float)fx_rev_damp_q15 * (1.0f / 32767.0f));
+        float damp_inv = 1.0f - damp;
+        float in_l = (rev_in_l * 0.75f + rev_in_r * 0.25f) * 0.20f;
+        float in_r = (rev_in_r * 0.75f + rev_in_l * 0.25f) * 0.20f;
+        float sum_l = 0.0f, sum_r = 0.0f;
+        uint32_t c;
+
+        for (c = 0; c < FX_NCOMB; c++) {
+            uint32_t pl = fx_st.comb_pos_l[c];
+            uint32_t pr = fx_st.comb_pos_r[c];
+            float ol = fx_st.comb_l[c][pl];
+            float or_ = fx_st.comb_r[c][pr];
+
+            fx_st.comb_lp_l[c] = ol * damp_inv + fx_st.comb_lp_l[c] * damp;
+            fx_st.comb_lp_r[c] = or_ * damp_inv + fx_st.comb_lp_r[c] * damp;
+
+            fx_st.comb_l[c][pl] = in_l + fx_st.comb_lp_l[c] * room_fb;
+            fx_st.comb_r[c][pr] = in_r + fx_st.comb_lp_r[c] * room_fb;
+
+            pl++;
+            if (pl >= REV_COMB_LEN_L[c]) {
+                pl = 0u;
+            }
+            pr++;
+            if (pr >= REV_COMB_LEN_R[c]) {
+                pr = 0u;
+            }
+            fx_st.comb_pos_l[c] = pl;
+            fx_st.comb_pos_r[c] = pr;
+
+            sum_l += ol;
+            sum_r += or_;
+        }
+
+        for (c = 0; c < FX_NALLPASS; c++) {
+            uint32_t pl = fx_st.ap_pos_l[c];
+            uint32_t pr = fx_st.ap_pos_r[c];
+            float bl = fx_st.ap_l[c][pl];
+            float br = fx_st.ap_r[c][pr];
+
+            fx_st.ap_l[c][pl] = sum_l + bl * 0.5f;
+            fx_st.ap_r[c][pr] = sum_r + br * 0.5f;
+            sum_l = bl - sum_l * 0.5f;
+            sum_r = br - sum_r * 0.5f;
+
+            pl++;
+            if (pl >= REV_AP_LEN_L[c]) {
+                pl = 0u;
+            }
+            pr++;
+            if (pr >= REV_AP_LEN_R[c]) {
+                pr = 0u;
+            }
+            fx_st.ap_pos_l[c] = pl;
+            fx_st.ap_pos_r[c] = pr;
+        }
+
+        rev_wet_l = sum_l * 0.48f;
+        rev_wet_r = sum_r * 0.48f;
+    }
+
+    *wet_out_l = cho_wet_l + dly_wet_l + rev_wet_l;
+    *wet_out_r = cho_wet_r + dly_wet_r + rev_wet_r;
+}
+
 static void render_block_ctl(void)
 {
     int32_t part_buf[CTL];
@@ -548,12 +1105,44 @@ static void render_block_ctl(void)
         mix_l[i] = 0.0f;
         mix_r[i] = 0.0f;
     }
+    if (fx_active) {
+        for (i = 0; i < CTL; i++) {
+            fifo_cho_l[i] = 0.0f;
+            fifo_cho_r[i] = 0.0f;
+            fifo_dly_l[i] = 0.0f;
+            fifo_dly_r[i] = 0.0f;
+            fifo_rev_l[i] = 0.0f;
+            fifo_rev_r[i] = 0.0f;
+        }
+    }
 
     for (p = 0; p < NPART; p++) {
         track_t *t = &trk[p];
         const engine_t *e = ENGINES[t->engine_idx].e;
+        part_lfo_t *lfo = &part_lfo[p];
+        int lfo_on = (lfo->depth_q8 != 0 && lfo->dest > LFO_DEST_NONE && lfo->dest <= LFO_DEST_E7);
+        float lfo_val = 0.0f;
+        float lfo_depth_f = 0.0f;
+        float lfo_mod_units = 0.0f;
+        int has_saved_e = 0;
+        uint32_t saved_e_idx = 0u;
+        int16_t saved_e_val = 0;
         uint32_t k;
         uint32_t has_signal = 0;
+
+        if (lfo_on) {
+            lfo_val = eval_part_lfo(lfo);
+            lfo_depth_f = (float)lfo->depth_q8 * (1.0f / 256.0f);
+            lfo_mod_units = lfo_val * lfo_depth_f;
+            if (lfo->dest >= LFO_DEST_E0 && lfo->dest <= LFO_DEST_E7) {
+                uint32_t ek = (uint32_t)(lfo->dest - LFO_DEST_E0);
+                int32_t delta = (int32_t)(lfo_mod_units >= 0.0f ? (lfo_mod_units + 0.5f) : (lfo_mod_units - 0.5f));
+                saved_e_idx = (uint32_t)P_E0 + ek;
+                saved_e_val = t->p[saved_e_idx];
+                has_saved_e = 1;
+                t->p[saved_e_idx] = (int16_t)clamp((int32_t)saved_e_val + delta, e->edit[ek].min, e->edit[ek].max);
+            }
+        }
 
         if (e->block) {
             e->block(t);
@@ -583,13 +1172,14 @@ static void render_block_ctl(void)
                     a = 0;
                     env_q15 = 0;
                 }
-            } else {
-                env_q15 = env_tick_48k(t, v);
-                a = env_q15;
+            } else if (e->ownenv) {
+                env_q15 = 32767;
+                v->env_out = 32767;
+                a = 32767;
                 if (e->amp) {
                     a = e->amp(t, v, a);
                 }
-                if (e->ownenv && e->done && e->done(t, v)) {
+                if (e->done && e->done(t, v)) {
                     v->active = 0;
                     v->stage = 0;
                 }
@@ -599,6 +1189,25 @@ static void render_block_ctl(void)
                 }
                 a = (a * (int32_t)v->vel) / 127;
                 a = clamp(a, 0, 32767);
+            } else {
+                env_q15 = env_tick_48k(t, v);
+                a = env_q15;
+                if (e->amp) {
+                    a = e->amp(t, v, a);
+                }
+                if (!v->active) {
+                    t->last_amp[k] = 0;
+                    continue;
+                }
+                a = (a * (int32_t)v->vel) / 127;
+                a = clamp(a, 0, 32767);
+            }
+
+            if (lfo_on && lfo->dest == LFO_DEST_AMP && v->stage != 4u) {
+                float depth_abs = fl_clampf(fl_fabsf(lfo_depth_f) * (1.0f / 127.0f), 0.0f, 1.0f);
+                float pol = lfo_depth_f >= 0.0f ? lfo_val : -lfo_val;
+                float trem = 1.0f - depth_abs * (0.5f - 0.5f * pol);
+                a = clamp((int32_t)((float)a * trem + 0.5f), 0, 32767);
             }
 
             base = pitch_inc((uint32_t)clamp(v->pitch16, 0, 2047));
@@ -611,6 +1220,20 @@ static void render_block_ctl(void)
             m.envq15 = env_q15;
             m.cutoff = mulq15(env_q15, (int32_t)t->p[P_FENV] * 512);
             m.shape = 64 << 8;
+
+            if (lfo_on) {
+                if (lfo->dest == LFO_DEST_PITCH) {
+                    int32_t ct = (int32_t)(lfo_mod_units * 100.0f);
+                    int32_t d16 = (ct * 16) / 100;
+                    int32_t rem = ct * 16 - d16 * 100;
+                    m.pitch16 = clamp(v->pitch16 + d16, 0, 2047);
+                    m.fine = v->fine + (rem * 2367) / 16000;
+                    m.inc = cents_inc(v->pitch16, ct, v->fine);
+                } else if (lfo->dest == LFO_DEST_CUTOFF) {
+                    m.cutoff = clamp(m.cutoff + (int32_t)(lfo_val * (float)lfo->depth_q8), -(127 << 8), 127 << 8);
+                }
+            }
+
             t->last_amp[k] = a;
 
             e->render(t, v, part_buf, CTL, &m);
@@ -638,22 +1261,56 @@ static void render_block_ctl(void)
             }
         }
 
+        if (has_saved_e) {
+            t->p[saved_e_idx] = saved_e_val;
+        }
+
         if (has_signal && t->gain_q15 > 0) {
+            int32_t eff_pan_q15 = t->pan_q15;
+            if (lfo_on && lfo->dest == LFO_DEST_PAN) {
+                eff_pan_q15 = clamp(t->pan_q15 + (int32_t)(lfo_mod_units * (32767.0f / 127.0f)), -32767, 32767);
+            }
             float gain = ((float)t->gain_q15 / 32767.0f) * (0.25f / 32768.0f);
-            float pan = (float)t->pan_q15 / 32767.0f;
+            float pan = (float)eff_pan_q15 / 32767.0f;
             float gl = gain * (pan <= 0.0f ? 1.0f : (1.0f - pan));
             float gr = gain * (pan >= 0.0f ? 1.0f : (1.0f + pan));
-            for (i = 0; i < CTL; i++) {
-                float s = (float)part_buf[i];
-                mix_l[i] += s * gl;
-                mix_r[i] += s * gr;
+            if (!fx_active) {
+                for (i = 0; i < CTL; i++) {
+                    float s = (float)part_buf[i];
+                    mix_l[i] += s * gl;
+                    mix_r[i] += s * gr;
+                }
+            } else {
+                const part_fx_send_t *fx = &part_fx[p];
+                float cg = (float)fx->chorus_q15 * (1.0f / 32767.0f);
+                float dg = (float)fx->delay_q15 * (1.0f / 32767.0f);
+                float rg = (float)fx->reverb_q15 * (1.0f / 32767.0f);
+                for (i = 0; i < CTL; i++) {
+                    float s = (float)part_buf[i];
+                    float sl = s * gl;
+                    float sr = s * gr;
+                    mix_l[i] += sl;
+                    mix_r[i] += sr;
+                    if (fx->chorus_q15 > 0) {
+                        fifo_cho_l[i] += sl * cg;
+                        fifo_cho_r[i] += sr * cg;
+                    }
+                    if (fx->delay_q15 > 0) {
+                        fifo_dly_l[i] += sl * dg;
+                        fifo_dly_r[i] += sr * dg;
+                    }
+                    if (fx->reverb_q15 > 0) {
+                        fifo_rev_l[i] += sl * rg;
+                        fifo_rev_r[i] += sr * rg;
+                    }
+                }
             }
         }
     }
 
     for (i = 0; i < CTL; i++) {
-        fifo_l[i] = soft_clip_f32(mix_l[i]);
-        fifo_r[i] = soft_clip_f32(mix_r[i]);
+        fifo_dry_l[i] = mix_l[i];
+        fifo_dry_r[i] = mix_r[i];
     }
     fifo_pos = 0;
     fifo_avail = CTL;
@@ -668,16 +1325,33 @@ FL_EXPORT(fl_reset) void fl_reset(void)
     memset(drw_v, 0, sizeof(drw_v));
     memset(pd_xa, 0, sizeof(pd_xa));
     memset(pd_xb, 0, sizeof(pd_xb));
+    memset(ext_mem, 0, sizeof(ext_mem));
+    memset(part_lfo, 0, sizeof(part_lfo));
+    memset(part_fx, 0, sizeof(part_fx));
+    memset(&fx_st, 0, sizeof(fx_st));
+    memset(ext_mix_buf, 0, sizeof(ext_mix_buf));
     memset(out_l, 0, sizeof(out_l));
     memset(out_r, 0, sizeof(out_r));
-    memset(fifo_l, 0, sizeof(fifo_l));
-    memset(fifo_r, 0, sizeof(fifo_r));
+    memset(fifo_dry_l, 0, sizeof(fifo_dry_l));
+    memset(fifo_dry_r, 0, sizeof(fifo_dry_r));
+    memset(fifo_cho_l, 0, sizeof(fifo_cho_l));
+    memset(fifo_cho_r, 0, sizeof(fifo_cho_r));
+    memset(fifo_dly_l, 0, sizeof(fifo_dly_l));
+    memset(fifo_dly_r, 0, sizeof(fifo_dly_r));
+    memset(fifo_rev_l, 0, sizeof(fifo_rev_l));
+    memset(fifo_rev_r, 0, sizeof(fifo_rev_r));
+    fx_active = 0;
+    fx_delay_samples = 18000u;
+    fx_delay_fb_q15 = 14745;
+    fx_rev_size_q15 = 19660;
+    fx_rev_damp_q15 = 13107;
     fifo_pos = 0;
     fifo_avail = 0;
     vage = 0;
     for (p = 0; p < NPART; p++) {
         trk[p].gain_q15 = 32767;
         trk[p].pan_q15 = 0;
+        reset_part_lfo_seed(p);
         apply_engine_defaults(&trk[p], 0u);
     }
 }
@@ -795,7 +1469,7 @@ FL_EXPORT(fl_load_preset) void fl_load_preset(uint32_t part, uint32_t preset_idx
     t->p[P_FTYPE] = 0;
     t->p[P_FENV] = (int16_t)clamp(pr->fenv, -64, 63);
     t->p[P_MONO] = pr->mono ? 1 : 0;
-    /* preset_t.fx[4] and preset_t.pat are intentionally ignored in v0.1. */
+    /* preset_t.fx[4] and preset_t.pat remain intentionally ignored. */
 }
 
 FL_EXPORT(fl_set_param) void fl_set_param(uint32_t part, uint32_t param_idx, int32_t value)
@@ -821,6 +1495,14 @@ FL_EXPORT(fl_set_param) void fl_set_param(uint32_t part, uint32_t param_idx, int
     }
 }
 
+FL_EXPORT(fl_get_param) int32_t fl_get_param(uint32_t part, uint32_t param_idx)
+{
+    if (part >= NPART || param_idx >= (uint32_t)P_COUNT) {
+        return 0;
+    }
+    return (int32_t)trk[part].p[param_idx];
+}
+
 FL_EXPORT(fl_set_part_mix) void fl_set_part_mix(uint32_t part, int32_t gain_q15, int32_t pan_q15)
 {
     if (part >= NPART) {
@@ -828,6 +1510,62 @@ FL_EXPORT(fl_set_part_mix) void fl_set_part_mix(uint32_t part, int32_t gain_q15,
     }
     trk[part].gain_q15 = clamp(gain_q15, 0, 131072);
     trk[part].pan_q15 = clamp(pan_q15, -32767, 32767);
+}
+
+FL_EXPORT(fl_set_part_lfo)
+void fl_set_part_lfo(uint32_t part, int32_t wave, int32_t rate_milli_hz,
+                     int32_t depth_q8, int32_t dest, int32_t reset_phase)
+{
+    part_lfo_t *lfo;
+    if (part >= NPART) {
+        return;
+    }
+    lfo = &part_lfo[part];
+    lfo->wave = (uint8_t)clamp(wave, 0, 4);
+    lfo->dest = (uint8_t)clamp(dest, 0, 12);
+    lfo->depth_q8 = clamp(depth_q8, -32512, 32512);
+    if (rate_milli_hz <= 0) {
+        lfo->rate_milli_hz = 0;
+        lfo->inc_block = 0.0f;
+    } else {
+        lfo->rate_milli_hz = clamp(rate_milli_hz, 50, 40000);
+        lfo->inc_block = ((float)lfo->rate_milli_hz * 0.001f) * ((float)CTL / (float)FS);
+    }
+    if (reset_phase) {
+        reset_part_lfo_seed(part);
+    }
+}
+
+FL_EXPORT(fl_set_part_fx)
+void fl_set_part_fx(uint32_t part, int32_t chorus_q15, int32_t delay_q15, int32_t reverb_q15)
+{
+    if (part >= NPART) {
+        return;
+    }
+    part_fx[part].chorus_q15 = clamp(chorus_q15, 0, 32767);
+    part_fx[part].delay_q15 = clamp(delay_q15, 0, 32767);
+    part_fx[part].reverb_q15 = clamp(reverb_q15, 0, 32767);
+    if (part_fx[part].chorus_q15 > 0 || part_fx[part].delay_q15 > 0 || part_fx[part].reverb_q15 > 0) {
+        fx_active = 1u;
+    }
+}
+
+FL_EXPORT(fl_set_fx_params)
+void fl_set_fx_params(int32_t delay_samples, int32_t delay_fb_q15,
+                      int32_t reverb_size_q15, int32_t reverb_damp_q15)
+{
+    fx_delay_samples = (uint32_t)clamp(delay_samples, 480, (int32_t)FX_DELAY_MAX);
+    fx_delay_fb_q15 = clamp(delay_fb_q15, 0, 29491); /* up to 90% */
+    fx_rev_size_q15 = clamp(reverb_size_q15, 0, 32767);
+    fx_rev_damp_q15 = clamp(reverb_damp_q15, 0, 32767);
+}
+
+FL_EXPORT(fl_ext_buf) float *fl_ext_buf(uint32_t bus)
+{
+    if (bus >= NEXT_BUS) {
+        return 0;
+    }
+    return ext_mix_buf[bus];
 }
 
 FL_EXPORT(fl_note_off) void fl_note_off(uint32_t part, uint32_t note)
@@ -962,13 +1700,87 @@ FL_EXPORT(fl_render) uint32_t fl_render(uint32_t n_frames)
         if (take > fifo_avail) {
             take = fifo_avail;
         }
-        for (i = 0; i < take; i++) {
-            out_l[pos + i] = fifo_l[fifo_pos + i];
-            out_r[pos + i] = fifo_r[fifo_pos + i];
+        if (!fx_active) {
+            for (i = 0; i < take; i++) {
+                out_l[pos + i] = soft_clip_f32(fifo_dry_l[fifo_pos + i]);
+                out_r[pos + i] = soft_clip_f32(fifo_dry_r[fifo_pos + i]);
+            }
+        } else {
+            for (i = 0; i < take; i++) {
+                uint32_t fp = fifo_pos + i;
+                float wet_l = 0.0f, wet_r = 0.0f;
+                fx_process_sample(
+                    fifo_cho_l[fp], fifo_cho_r[fp],
+                    fifo_dly_l[fp], fifo_dly_r[fp],
+                    fifo_rev_l[fp], fifo_rev_r[fp],
+                    &wet_l, &wet_r);
+                out_l[pos + i] = soft_clip_f32(fifo_dry_l[fp] + wet_l);
+                out_r[pos + i] = soft_clip_f32(fifo_dry_r[fp] + wet_r);
+            }
         }
         pos += take;
         fifo_pos += take;
         fifo_avail -= take;
+    }
+    return n_frames;
+}
+
+FL_EXPORT(fl_render_mix) uint32_t fl_render_mix(uint32_t n_frames)
+{
+    uint32_t pos = 0;
+    uint32_t b, f;
+    if (n_frames > MAX_RENDER_FRAMES) {
+        n_frames = MAX_RENDER_FRAMES;
+    }
+    if (!fx_active) {
+        for (b = 2u; b < NEXT_BUS && !fx_active; b++) {
+            for (f = 0u; f < n_frames; f++) {
+                if (ext_mix_buf[b][f] != 0.0f) {
+                    fx_active = 1u;
+                    break;
+                }
+            }
+        }
+    }
+    while (pos < n_frames) {
+        uint32_t take, i;
+        if (fifo_avail == 0u) {
+            render_block_ctl();
+        }
+        take = n_frames - pos;
+        if (take > fifo_avail) {
+            take = fifo_avail;
+        }
+        if (!fx_active) {
+            for (i = 0; i < take; i++) {
+                uint32_t idx = pos + i;
+                uint32_t fp = fifo_pos + i;
+                out_l[idx] = soft_clip_f32(fifo_dry_l[fp] + ext_mix_buf[0][idx]);
+                out_r[idx] = soft_clip_f32(fifo_dry_r[fp] + ext_mix_buf[1][idx]);
+            }
+        } else {
+            for (i = 0; i < take; i++) {
+                uint32_t idx = pos + i;
+                uint32_t fp = fifo_pos + i;
+                float wet_l = 0.0f, wet_r = 0.0f;
+                fx_process_sample(
+                    fifo_cho_l[fp] + ext_mix_buf[2][idx],
+                    fifo_cho_r[fp] + ext_mix_buf[3][idx],
+                    fifo_dly_l[fp] + ext_mix_buf[4][idx],
+                    fifo_dly_r[fp] + ext_mix_buf[5][idx],
+                    fifo_rev_l[fp] + ext_mix_buf[6][idx],
+                    fifo_rev_r[fp] + ext_mix_buf[7][idx],
+                    &wet_l, &wet_r);
+                out_l[idx] = soft_clip_f32(fifo_dry_l[fp] + ext_mix_buf[0][idx] + wet_l);
+                out_r[idx] = soft_clip_f32(fifo_dry_r[fp] + ext_mix_buf[1][idx] + wet_r);
+            }
+        }
+        pos += take;
+        fifo_pos += take;
+        fifo_avail -= take;
+    }
+    for (b = 0u; b < NEXT_BUS; b++) {
+        memset(ext_mix_buf[b], 0, (size_t)n_frames * sizeof(float));
     }
     return n_frames;
 }

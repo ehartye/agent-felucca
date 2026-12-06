@@ -1,36 +1,46 @@
 # agent-felucca
 
-## What changed in 0.1.0
+## What changed in 0.2.0
+
+Expanded `agent-felucca` from 6 to **9 MIT-licensed 48 kHz WASM engines** (`54` factory presets total) by adding clean-room MIT C99 implementations of `FM6` (6-operator phase-modulation synth), `PHYS` (plucked/bowed waveguide and modal physical modeling), and `DRUM` (8-voice synthesized drum kit with automatic closed/open hi-hat choke and named drum note aliases), alongside deterministic per-part **LFO modulation**, a unified **stereo chorus / tempo-synced delay / reverb FX bus** shared across WASM and custom JS/TS engines, extended `engine check` DSP/bounds verification, Ubuntu Emscripten + Docker toolchain CI, and an upgraded 9-engine browser WASM Patch Lab showcase.
+
+### 0.1.0
 
 Initial release of `agent-felucca`: a standalone MIT-licensed C/WASM 6-engine synthesizer core around Hügelton Instruments' MIT `Felucca-Engines` compiled at 48 kHz (`ANALOG`, `PHASE`, `LOFI`, `TRIO`, `WHEEL`, `NOISE`), paired with strict JSON patch/pattern schemas (`felucca/patch@1`, `felucca/pattern@1`), a dynamic Float32 JS/TS custom-engine SDK (`engine new` / `engine check`), a plain-HTTP LAN `<audio>` WAV preview server (`preview`), and a verified Hartye managed runtime with three agent skills (`felucca-setup`, `felucca-synth`, `felucca-engine`).
 
 ---
 
-`agent-felucca` gives coding agents a deterministic, offline 48 kHz multi-engine synthesizer that runs directly in Node 24 — zero Chromium, zero FFmpeg, zero Docker or C compiler required at runtime.
+`agent-felucca` gives coding agents a deterministic, offline 48 kHz multi-engine groovebox synthesizer that runs directly in Node 24 — zero Chromium, zero FFmpeg, zero Docker or C compiler required at runtime.
 
 **[Live Interactive Showcase & Browser WASM Patch Lab →](https://ehartye.github.io/agent-felucca/)**  
-Listen to pre-rendered 4-track patterns and custom Float32 JS engine demos, or play all 6 MIT `Felucca-Engines` (37 presets + live dynamic parameter metadata) directly in your browser via the exact same 61 KB `felucca.wasm` binary.
+Listen to pre-rendered 4-track groovebox patterns and custom Float32 JS engine demos, or play all 9 MIT C/WASM engines (54 presets, LFO modulation, stereo send FX, and live dynamic parameter metadata) directly in your browser via the exact same 102 KB `felucca.wasm` binary.
 
 ## Features
 
-- **Six MIT `Felucca-Engines` at 48 kHz** compiled into a prebuilt standalone zero-import WebAssembly binary (`runtime/wasm/felucca.wasm`):
+- **Nine MIT engines at 48 kHz** compiled into a prebuilt standalone zero-import WebAssembly binary (`runtime/wasm/felucca.wasm`, 54 factory presets):
   - `ANALOG` — dual band-limited oscillators (saw, square, triangle, sine, PWM, sync, sub), noise, drive, and multimode SVF.
   - `PHASE` — phase distortion synthesis with resonant waves, detuned second line / ring mod, sub, and sine wavefolder.
   - `LOFI` — chip voice with pulse, triangle, saw, LFSR noise, 32x4-bit wavetables, bit/sample reduction, pitch sweep, arpeggio, and stepped amp.
   - `TRIO` — three-oscillator voice with ring modulation, hard sync, AND waves, and 12 dB/oct multimode filter.
   - `WHEEL` — additive tonewheel organ with nine drawbars, percussion, key click, drive, and rotary effect.
   - `NOISE` — white, pink, brown, impulse, and LFSR noise through a resonant filter with drift and bit-crusher.
+  - `FM6` — clean-room 6-operator phase-modulation voice with 8 algorithms, harmonic ratio table, feedback, modulator envelope, warmth filter, and stereo detune.
+  - `PHYS` — clean-room waveguide and modal physical modeling (`PLUCK`, `BOW`, `MODAL`, `SYMP`) with stiffness/inharmonicity, pick position, body resonance, and stereo space.
+  - `DRUM` — clean-room 8-voice synthesized drum kit (`808`, `909`, `ELECTRO`, `CHIP`) with named drum note aliases (`kick`, `snare`, `clap`, `chh`, `ohh`, `ltom`, `htom`, `perc`) and automatic `CHH -> OHH` choke.
+- **Expressive LFO modulation & unified stereo send FX:**
+  - Per-part LFO (`sine`, `tri`, `saw`, `sqr`, `sh` in free `rateHz` or tempo-synced `sync` divisions) targeting `pitch`, `cutoff`, `amp`, `pan`, or any engine parameter (`E0..E7` / label).
+  - Unified stereo `chorus`, tempo-syncable `delay` (up to 2.0 s), and Schroeder/Moorer `reverb` bus shared sample-accurately across compiled WASM tracks and custom JS/TS tracks while keeping dry v0.1 renders bit-exact.
 - **Strict JSON authoring & deterministic offline rendering:**
-  - `felucca/patch@1` — single-voice patch with preset, parameter overrides, ADSR amp, filter type/envelope, mono mode, gain/pan, and preview notes.
-  - `felucca/pattern@1` — 1–4 track step sequencer (up to 64 steps per track, chords, velocity, gate, swing, accents, and per-step parameter locks).
+  - `felucca/patch@1` — single-voice patch with preset, parameter overrides, ADSR amp, filter type/envelope, mono mode, gain/pan, LFO, FX sends, and preview notes.
+  - `felucca/pattern@1` — 1–4 track step sequencer (up to 64 steps per track, chords, drum note aliases, velocity, gate, swing, accents, per-step parameter locks, per-track LFO/sends, and master FX).
   - Canonical 44-byte-header 48 kHz stereo `float32` (default) or `pcm16` RIFF/WAVE output through a shared master safety stage (`-1.5 dBFS` soft-clip knee, `-1.0 dBFS` ceiling).
 - **Dynamic MIT Float32 JS/TS custom-engine SDK:**
   - Scaffold (`engine new`) and DSP-verify (`engine check`) custom synth engines directly in Node 24 with zero Docker or C toolchain.
-  - Automated checks enforce schema validity, finiteness, audibility (`RMS > -60 dBFS`), ceiling (`peak <= -1.0 dBFS`), DC bounds (`|dc| < 0.05`), and bit-exact determinism across fresh instances.
+  - Automated checks enforce schema validity, accumulation (`+=`) into non-zero buffers, odd-block bounds, `allNotesOff()` decay to silence, polyphony, finiteness, audibility (`RMS > -60 dBFS`), ceiling (`peak <= -1.0 dBFS`), DC bounds (`|dc| < 0.05`), and bit-exact determinism across fresh instances.
 - **Plain-HTTP LAN WAV preview server:**
   - Serve rendered WAVs and optional `.wav.json` sidecars to phones or laptops over local HTTP with byte-range (`206 Partial Content`) streaming and token auth.
 
-> **Scope note (v0.1.0):** `agent-felucca` is a 6-engine synth core (no built-in drum engine, LFO modulation matrix, or reverb/delay FX bus). Layer percussion, FX, loudness matching, and preference-learned auditions by handing off rendered 48 kHz WAVs to `agent-beeps`.
+> **Companion workflow:** Hand off rendered 48 kHz WAVs directly to `agent-beeps` for LUFS loudness matching, spectral `look` inspection, hybrid sample-library layering, and preference-learned LAN auditions.
 
 ## CLI Commands
 

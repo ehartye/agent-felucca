@@ -244,6 +244,7 @@ code {
 
 .hw-btn:focus-visible,
 .hw-select:focus-visible,
+.mini-select:focus-visible,
 input[type='range']:focus-visible,
 .key-btn:focus-visible,
 .wave-canvas:focus-visible,
@@ -710,6 +711,24 @@ summary:focus-visible {
   gap: 10px;
 }
 
+.mini-slider-row-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.mini-select {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: #f8fafb;
+  border: 1px solid var(--seam-dark);
+  border-radius: 3px;
+  padding: 3px 5px;
+  cursor: pointer;
+}
+
 .mini-slider {
   display: flex;
   flex-direction: column;
@@ -986,7 +1005,8 @@ summary:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .mini-slider-row {
+  .mini-slider-row,
+  .mini-slider-row-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

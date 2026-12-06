@@ -6,17 +6,25 @@ import type { EngineRegistry } from '../engine/registry.ts';
 import {
   P_INDEX,
   PART_HEADROOM,
-  softClipBuffer,
   type JsEnginePart,
+  type ParamDesc,
 } from '../engine/types.ts';
 import { FeluccaError } from '../errors.ts';
 import {
   FILTER_TYPE_INDEX,
+  INTEGER_PARAM_FORMATS,
   parseFeluccaDocument,
   VALIDATED_DOC_BRAND,
   type ValidatedFeluccaDocument,
+  type ValidatedLfo,
 } from '../schema/patch.ts';
-import { SAMPLE_RATE } from '../wasm/host.ts';
+import {
+  BLOCK_SIZE,
+  LFO_DEST_INDEX,
+  LFO_WAVE_INDEX,
+  MAX_DELAY_SAMPLES,
+  SAMPLE_RATE,
+} from '../wasm/host.ts';
 import {
   compilePatchSequence,
   compilePatternSequence,
@@ -57,6 +65,17 @@ export interface RenderFileResult {
   document: RenderDocumentSummary;
 }
 
+interface JsLfoRuntimeState {
+  readonly config: ValidatedLfo;
+  readonly incBlock: number;
+  phase: number;
+  rng: number;
+  shReady: boolean;
+  shVal: number;
+  currentVal: number;
+  blockRem: number;
+}
+
 interface ActiveWasmTrack {
   readonly kind: 'wasm';
   readonly partIndex: number;
@@ -65,11 +84,72 @@ interface ActiveWasmTrack {
 interface ActiveJsTrack {
   readonly kind: 'js';
   readonly part: JsEnginePart;
+  readonly baseParams: Map<number, number>;
+  readonly baseGain: number;
+  readonly pan: number;
   readonly gainL: number;
   readonly gainR: number;
+  readonly chorusSend: number;
+  readonly delaySend: number;
+  readonly reverbSend: number;
+  readonly lfoState: JsLfoRuntimeState | null;
 }
 
 type ActiveTrackBinding = ActiveWasmTrack | ActiveJsTrack;
+
+function nextJsShValue(state: JsLfoRuntimeState): number {
+  let x = state.rng >>> 0;
+  x ^= (x << 13) >>> 0;
+  x ^= x >>> 17;
+  x ^= (x << 5) >>> 0;
+  state.rng = x >>> 0 || 1;
+  return (state.rng >>> 9) / 4194304 - 1;
+}
+
+function stepJsLfoBlock(state: JsLfoRuntimeState): number {
+  const ph = state.phase;
+  let val = 0;
+  switch (state.config.wave) {
+    case 'sine':
+      val = Math.sin(2 * Math.PI * ph);
+      break;
+    case 'tri':
+      val = ph < 0.25 ? 4 * ph : ph < 0.75 ? 2 - 4 * ph : 4 * ph - 4;
+      break;
+    case 'saw':
+      val = 1 - 2 * ph;
+      break;
+    case 'sqr':
+      val = ph < 0.5 ? 1 : -1;
+      break;
+    case 'sh':
+      if (!state.shReady) {
+        state.shVal = nextJsShValue(state);
+        state.shReady = true;
+      }
+      val = state.shVal;
+      break;
+  }
+
+  let nextPh = ph + state.incBlock;
+  while (nextPh >= 1) {
+    nextPh -= 1;
+    if (state.config.wave === 'sh') {
+      state.shVal = nextJsShValue(state);
+      state.shReady = true;
+    }
+  }
+  state.phase = nextPh;
+  state.currentVal = val;
+  return val;
+}
+
+function clampModulatedParam(desc: ParamDesc, baseVal: number, modUnits: number): number {
+  const raw = INTEGER_PARAM_FORMATS.has(desc.fmt)
+    ? Math.round(baseVal + modUnits)
+    : baseVal + modUnits;
+  return Math.max(desc.min, Math.min(desc.max, raw));
+}
 
 function isValidatedDocument(input: unknown): input is ValidatedFeluccaDocument {
   return (
@@ -115,10 +195,49 @@ function configureWasmTrack(
   const panQ15 = Math.max(-32767, Math.min(32767, Math.round(track.pan * 32767)));
   host.setPartMix(partIndex, gainQ15, panQ15);
 
+  if (track.lfo && track.lfo.depth !== 0) {
+    const waveIdx = LFO_WAVE_INDEX[track.lfo.wave];
+    const rateMilliHz = Math.max(50, Math.min(40000, Math.round(track.lfo.rateHz * 1000)));
+    const depthQ8 = Math.max(-32512, Math.min(32512, Math.round(track.lfo.depth * 256)));
+    let destIdx: number;
+    switch (track.lfo.destination.kind) {
+      case 'pitch':
+        destIdx = LFO_DEST_INDEX.pitch;
+        break;
+      case 'cutoff':
+        destIdx = LFO_DEST_INDEX.cutoff;
+        break;
+      case 'amp':
+        destIdx = LFO_DEST_INDEX.amp;
+        break;
+      case 'pan':
+        destIdx = LFO_DEST_INDEX.pan;
+        break;
+      case 'param':
+        destIdx = LFO_DEST_INDEX.e0 + track.lfo.destination.slotIndex;
+        break;
+    }
+    host.setPartLfo(partIndex, waveIdx, rateMilliHz, depthQ8, destIdx, true);
+  }
+
+  if (track.sends) {
+    const chorusQ15 = Math.max(0, Math.min(32767, Math.round((track.sends.chorus / 100) * 32767)));
+    const delayQ15 = Math.max(0, Math.min(32767, Math.round((track.sends.delay / 100) * 32767)));
+    const reverbQ15 = Math.max(0, Math.min(32767, Math.round((track.sends.reverb / 100) * 32767)));
+    if (chorusQ15 > 0 || delayQ15 > 0 || reverbQ15 > 0) {
+      host.setPartFx(partIndex, chorusQ15, delayQ15, reverbQ15);
+    }
+  }
+
   return { kind: 'wasm', partIndex };
 }
 
-function configureJsTrack(registry: EngineRegistry, track: CompiledTrackConfig): ActiveJsTrack {
+function configureJsTrack(
+  registry: EngineRegistry,
+  trackIndex: number,
+  track: CompiledTrackConfig,
+  sampleRate: number,
+): ActiveJsTrack {
   const jsEngine = registry.getJsEngine(track.engine);
   if (!jsEngine) {
     throw new FeluccaError('E_NOT_FOUND', `JS engine implementation missing for "${track.engine}"`, {
@@ -126,51 +245,89 @@ function configureJsTrack(registry: EngineRegistry, track: CompiledTrackConfig):
     });
   }
 
-  const part = jsEngine.createPart(SAMPLE_RATE);
+  const part = jsEngine.createPart(sampleRate);
   part.reset();
 
+  const baseParams = new Map<number, number>();
+  const setAndRecord = (index: number, value: number): void => {
+    baseParams.set(index, value);
+    part.setParam(index, value);
+  };
+
   for (const desc of jsEngine.params) {
-    part.setParam(desc.index, desc.def);
+    setAndRecord(desc.index, desc.def);
   }
   if (track.resolvedPreset) {
-    part.setParam(P_INDEX.ATK, track.resolvedPreset.env[0]);
-    part.setParam(P_INDEX.DEC, track.resolvedPreset.env[1]);
-    part.setParam(P_INDEX.SUS, track.resolvedPreset.env[2]);
-    part.setParam(P_INDEX.REL, track.resolvedPreset.env[3]);
-    part.setParam(P_INDEX.FENV, track.resolvedPreset.fenv);
-    part.setParam(P_INDEX.MONO, track.resolvedPreset.mono ? 1 : 0);
+    setAndRecord(P_INDEX.ATK, track.resolvedPreset.env[0]);
+    setAndRecord(P_INDEX.DEC, track.resolvedPreset.env[1]);
+    setAndRecord(P_INDEX.SUS, track.resolvedPreset.env[2]);
+    setAndRecord(P_INDEX.REL, track.resolvedPreset.env[3]);
+    setAndRecord(P_INDEX.FENV, track.resolvedPreset.fenv);
+    setAndRecord(P_INDEX.MONO, track.resolvedPreset.mono ? 1 : 0);
     for (let k = 0; k < track.resolvedPreset.params.length; k++) {
       const desc = jsEngine.params[k];
       if (desc) {
-        part.setParam(desc.index, track.resolvedPreset.params[k]);
+        setAndRecord(desc.index, track.resolvedPreset.params[k]);
       }
     }
   }
   if (track.amp) {
-    if (track.amp.attack !== undefined) part.setParam(P_INDEX.ATK, track.amp.attack);
-    if (track.amp.decay !== undefined) part.setParam(P_INDEX.DEC, track.amp.decay);
-    if (track.amp.sustain !== undefined) part.setParam(P_INDEX.SUS, track.amp.sustain);
-    if (track.amp.release !== undefined) part.setParam(P_INDEX.REL, track.amp.release);
+    if (track.amp.attack !== undefined) setAndRecord(P_INDEX.ATK, track.amp.attack);
+    if (track.amp.decay !== undefined) setAndRecord(P_INDEX.DEC, track.amp.decay);
+    if (track.amp.sustain !== undefined) setAndRecord(P_INDEX.SUS, track.amp.sustain);
+    if (track.amp.release !== undefined) setAndRecord(P_INDEX.REL, track.amp.release);
   }
   if (track.filterType !== undefined) {
-    part.setParam(P_INDEX.FTYPE, FILTER_TYPE_INDEX[track.filterType]);
+    setAndRecord(P_INDEX.FTYPE, FILTER_TYPE_INDEX[track.filterType]);
   }
   if (track.fenv !== undefined) {
-    part.setParam(P_INDEX.FENV, track.fenv);
+    setAndRecord(P_INDEX.FENV, track.fenv);
   }
   if (track.mono !== undefined) {
-    part.setParam(P_INDEX.MONO, track.mono ? 1 : 0);
+    setAndRecord(P_INDEX.MONO, track.mono ? 1 : 0);
   }
   for (const param of track.resolvedParams) {
-    part.setParam(param.index, param.value);
+    setAndRecord(param.index, param.value);
   }
 
-  const gain = 10 ** (track.gainDb / 20) * PART_HEADROOM;
+  const baseGain = 10 ** (track.gainDb / 20) * PART_HEADROOM;
   const pan = track.pan;
-  const gainL = gain * (pan <= 0 ? 1 : 1 - pan);
-  const gainR = gain * (pan >= 0 ? 1 : 1 + pan);
+  const gainL = baseGain * (pan <= 0 ? 1 : 1 - pan);
+  const gainR = baseGain * (pan >= 0 ? 1 : 1 + pan);
 
-  return { kind: 'js', part, gainL, gainR };
+  const chorusSend = Math.max(0, Math.min(1, (track.sends?.chorus ?? 0) / 100));
+  const delaySend = Math.max(0, Math.min(1, (track.sends?.delay ?? 0) / 100));
+  const reverbSend = Math.max(0, Math.min(1, (track.sends?.reverb ?? 0) / 100));
+
+  let lfoState: JsLfoRuntimeState | null = null;
+  if (track.lfo && track.lfo.depth !== 0) {
+    const rateMilliHz = Math.max(50, Math.min(40000, Math.round(track.lfo.rateHz * 1000)));
+    const seed = (0x51f00d01 + trackIndex * 0x9e3779b9) >>> 0 || 1;
+    lfoState = {
+      config: track.lfo,
+      incBlock: rateMilliHz * 0.001 * (BLOCK_SIZE / sampleRate),
+      phase: 0,
+      rng: seed,
+      shReady: false,
+      shVal: 0,
+      currentVal: 0,
+      blockRem: 0,
+    };
+  }
+
+  return {
+    kind: 'js',
+    part,
+    baseParams,
+    baseGain,
+    pan,
+    gainL,
+    gainR,
+    chorusSend,
+    delaySend,
+    reverbSend,
+    lfoState,
+  };
 }
 
 function pathsConflict(a: string, b: string): boolean {
@@ -209,32 +366,121 @@ export function renderDocument(
       ? compilePatchSequence(validated, { tailSec: options.tailSec })
       : compilePatternSequence(validated, { tailSec: options.tailSec });
 
-  const hasWasm = sequence.tracks.some((t) => t.engineMeta.kind === 'wasm');
   const hasJs = sequence.tracks.some((t) => t.engineMeta.kind === 'js');
 
-  if (hasWasm) {
-    registry.wasmHost.reset();
+  registry.wasmHost.reset();
+
+  if (sequence.fx) {
+    const delaySamples = Math.max(
+      480,
+      Math.min(MAX_DELAY_SAMPLES, Math.round(sequence.fx.delaySec * sequence.sampleRate)),
+    );
+    const delayFbQ15 = Math.max(
+      0,
+      Math.min(29491, Math.round((sequence.fx.delayFeedback / 100) * 32768)),
+    );
+    const reverbSizeQ15 = Math.max(
+      0,
+      Math.min(32767, Math.round((sequence.fx.reverbSize / 100) * 32767)),
+    );
+    const reverbDampQ15 = Math.max(
+      0,
+      Math.min(32767, Math.round((sequence.fx.reverbDamp / 100) * 32767)),
+    );
+    registry.wasmHost.setFxParams(delaySamples, delayFbQ15, reverbSizeQ15, reverbDampQ15);
   }
 
   let nextWasmPart = 0;
-  const bindings: ActiveTrackBinding[] = sequence.tracks.map((track) => {
+  const bindings: ActiveTrackBinding[] = sequence.tracks.map((track, trackIndex) => {
     if (track.engineMeta.kind === 'wasm') {
       return configureWasmTrack(registry, nextWasmPart++, track);
     }
-    return configureJsTrack(registry, track);
+    return configureJsTrack(registry, trackIndex, track, sequence.sampleRate);
   });
 
   const jsBindings = bindings.filter((b): b is ActiveJsTrack => b.kind === 'js');
+  const hasJsChorus = jsBindings.some((b) => b.chorusSend > 0);
+  const hasJsDelay = jsBindings.some((b) => b.delaySend > 0);
+  const hasJsReverb = jsBindings.some((b) => b.reverbSend > 0);
 
   const outL = new Float32Array(sequence.totalFrames);
   const outR = new Float32Array(sequence.totalFrames);
 
   let scratchL = new Float32Array(0);
   let scratchR = new Float32Array(0);
-  const ensureScratch = (n: number) => {
+  let extDryL = new Float32Array(0);
+  let extDryR = new Float32Array(0);
+  let extChoL = new Float32Array(0);
+  let extChoR = new Float32Array(0);
+  let extDlyL = new Float32Array(0);
+  let extDlyR = new Float32Array(0);
+  let extRevL = new Float32Array(0);
+  let extRevR = new Float32Array(0);
+
+  const ensureJsBuffers = (n: number) => {
     if (scratchL.length < n) {
       scratchL = new Float32Array(n);
       scratchR = new Float32Array(n);
+    }
+    if (extDryL.length < n) {
+      extDryL = new Float32Array(n);
+      extDryR = new Float32Array(n);
+    }
+    if (hasJsChorus && extChoL.length < n) {
+      extChoL = new Float32Array(n);
+      extChoR = new Float32Array(n);
+    }
+    if (hasJsDelay && extDlyL.length < n) {
+      extDlyL = new Float32Array(n);
+      extDlyR = new Float32Array(n);
+    }
+    if (hasJsReverb && extRevL.length < n) {
+      extRevL = new Float32Array(n);
+      extRevR = new Float32Array(n);
+    }
+  };
+
+  const accumulateJsSlice = (
+    jsTrack: ActiveJsTrack,
+    spanStart: number,
+    localOffset: number,
+    sliceFrames: number,
+    gainL: number,
+    gainR: number,
+  ) => {
+    scratchL.fill(0, 0, sliceFrames);
+    scratchR.fill(0, 0, sliceFrames);
+    jsTrack.part.render(scratchL, scratchR, sliceFrames);
+    const choSend = jsTrack.chorusSend;
+    const dlySend = jsTrack.delaySend;
+    const revSend = jsTrack.reverbSend;
+    for (let i = 0; i < sliceFrames; i++) {
+      const sl = scratchL[i];
+      const sr = scratchR[i];
+      if (!Number.isFinite(sl) || !Number.isFinite(sr)) {
+        throw new FeluccaError(
+          'E_DSP_VERIFY',
+          `Custom JS engine produced non-finite sample at frame ${spanStart + localOffset + i} (L=${sl}, R=${sr})`,
+          { received: { frame: spanStart + localOffset + i, left: sl, right: sr } },
+        );
+      }
+      const dryL = sl * gainL;
+      const dryR = sr * gainR;
+      const idx = localOffset + i;
+      extDryL[idx] += dryL;
+      extDryR[idx] += dryR;
+      if (choSend > 0) {
+        extChoL[idx] += dryL * choSend;
+        extChoR[idx] += dryR * choSend;
+      }
+      if (dlySend > 0) {
+        extDlyL[idx] += dryL * dlySend;
+        extDlyR[idx] += dryR * dlySend;
+      }
+      if (revSend > 0) {
+        extRevL[idx] += dryL * revSend;
+        extRevR[idx] += dryR * revSend;
+      }
     }
   };
 
@@ -242,30 +488,115 @@ export function renderDocument(
     if (frames <= 0) {
       return;
     }
-    if (hasWasm) {
+    if (!hasJs) {
       registry.wasmHost.renderInto(outL, outR, frames, start);
+      return;
     }
-    if (hasJs) {
-      ensureScratch(frames);
-      for (const jsTrack of jsBindings) {
-        scratchL.fill(0, 0, frames);
-        scratchR.fill(0, 0, frames);
-        jsTrack.part.render(scratchL, scratchR, frames);
-        for (let i = 0; i < frames; i++) {
-          const sl = scratchL[i];
-          const sr = scratchR[i];
-          if (!Number.isFinite(sl) || !Number.isFinite(sr)) {
-            throw new FeluccaError(
-              'E_DSP_VERIFY',
-              `Custom JS engine produced non-finite sample at frame ${start + i} (L=${sl}, R=${sr})`,
-              { received: { frame: start + i, left: sl, right: sr } },
-            );
-          }
-          outL[start + i] += sl * jsTrack.gainL;
-          outR[start + i] += sr * jsTrack.gainR;
+
+    ensureJsBuffers(frames);
+    extDryL.fill(0, 0, frames);
+    extDryR.fill(0, 0, frames);
+    if (hasJsChorus) {
+      extChoL.fill(0, 0, frames);
+      extChoR.fill(0, 0, frames);
+    }
+    if (hasJsDelay) {
+      extDlyL.fill(0, 0, frames);
+      extDlyR.fill(0, 0, frames);
+    }
+    if (hasJsReverb) {
+      extRevL.fill(0, 0, frames);
+      extRevR.fill(0, 0, frames);
+    }
+
+    for (const jsTrack of jsBindings) {
+      const lfoState = jsTrack.lfoState;
+      if (!lfoState) {
+        accumulateJsSlice(jsTrack, start, 0, frames, jsTrack.gainL, jsTrack.gainR);
+        continue;
+      }
+
+      let localOffset = 0;
+      let remaining = frames;
+      const lfoDepth = lfoState.config.depth;
+      const dest = lfoState.config.destination;
+
+      while (remaining > 0) {
+        if (lfoState.blockRem === 0) {
+          stepJsLfoBlock(lfoState);
+          lfoState.blockRem = BLOCK_SIZE;
         }
+        const sliceFrames = Math.min(remaining, lfoState.blockRem);
+        const lfoVal = lfoState.currentVal;
+        const modUnits = lfoVal * lfoDepth;
+
+        let sliceGainL = jsTrack.gainL;
+        let sliceGainR = jsTrack.gainR;
+        let restoreParamIdx: number | undefined;
+        let restoreParamVal = 0;
+
+        switch (dest.kind) {
+          case 'pitch':
+            jsTrack.part.setPitchBend?.(modUnits);
+            break;
+          case 'cutoff': {
+            const desc = dest.jsParam!;
+            const baseVal = jsTrack.baseParams.get(desc.index) ?? desc.def;
+            restoreParamIdx = desc.index;
+            restoreParamVal = baseVal;
+            jsTrack.part.setParam(desc.index, clampModulatedParam(desc, baseVal, modUnits));
+            break;
+          }
+          case 'param': {
+            const desc = dest.param;
+            const baseVal = jsTrack.baseParams.get(desc.index) ?? desc.def;
+            restoreParamIdx = desc.index;
+            restoreParamVal = baseVal;
+            jsTrack.part.setParam(desc.index, clampModulatedParam(desc, baseVal, modUnits));
+            break;
+          }
+          case 'amp': {
+            const depthAbs = Math.max(0, Math.min(1, Math.abs(lfoDepth) / 127));
+            const pol = lfoDepth >= 0 ? lfoVal : -lfoVal;
+            const trem = 1 - depthAbs * (0.5 - 0.5 * pol);
+            sliceGainL *= trem;
+            sliceGainR *= trem;
+            break;
+          }
+          case 'pan': {
+            const effPan = Math.max(-1, Math.min(1, jsTrack.pan + modUnits / 127));
+            sliceGainL = jsTrack.baseGain * (effPan <= 0 ? 1 : 1 - effPan);
+            sliceGainR = jsTrack.baseGain * (effPan >= 0 ? 1 : 1 + effPan);
+            break;
+          }
+        }
+
+        accumulateJsSlice(jsTrack, start, localOffset, sliceFrames, sliceGainL, sliceGainR);
+
+        if (restoreParamIdx !== undefined) {
+          jsTrack.part.setParam(restoreParamIdx, restoreParamVal);
+        }
+
+        localOffset += sliceFrames;
+        remaining -= sliceFrames;
+        lfoState.blockRem -= sliceFrames;
       }
     }
+
+    registry.wasmHost.renderIntoWithExternalMix(
+      outL,
+      outR,
+      frames,
+      {
+        dryL: extDryL,
+        dryR: extDryR,
+        ...(hasJsChorus ? { chorusL: extChoL, chorusR: extChoR } : {}),
+        ...(hasJsDelay ? { delayL: extDlyL, delayR: extDlyR } : {}),
+        ...(hasJsReverb ? { reverbL: extRevL, reverbR: extRevR } : {}),
+      },
+      start,
+      0,
+    );
   };
 
   let cursor = 0;
@@ -293,6 +624,7 @@ export function renderDocument(
     } else {
       switch (event.type) {
         case 'param':
+          binding.baseParams.set(event.paramIndex, event.value);
           binding.part.setParam(event.paramIndex, event.value);
           break;
         case 'noteOn':
@@ -313,11 +645,6 @@ export function renderDocument(
   }
 
   assertFiniteStereoSamples(outL, outR);
-
-  if (hasJs) {
-    softClipBuffer(outL, sequence.totalFrames);
-    softClipBuffer(outR, sequence.totalFrames);
-  }
 
   const format: WavFormat = options.format ?? 'float32';
   const wav = encodeWav(outL, outR, { format, sampleRate: sequence.sampleRate });

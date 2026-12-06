@@ -17,6 +17,9 @@ import {
 } from '../scripts/managed-runtime.js';
 
 const REPO_ROOT = join(import.meta.dirname, '..');
+const EXPECTED_VERSION = (
+  JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { version: string }
+).version;
 const SETUP_SCRIPT = join(REPO_ROOT, 'scripts', 'setup.js');
 const LAUNCHER_SCRIPT = join(REPO_ROOT, 'scripts', 'run-managed.js');
 
@@ -38,10 +41,10 @@ describe('managed runtime', () => {
   it('describes agent-felucca source with fingerprinted release key including binary wasm and templates', () => {
     const info = describeSource(REPO_ROOT);
     expect(info.name).toBe('agent-felucca');
-    expect(info.version).toBe('0.1.0');
+    expect(info.version).toBe(EXPECTED_VERSION);
     expect(info.fingerprint).toMatch(/^[0-9a-f]{64}$/);
     expect(info.key).toBe(
-      `0.1.0-${info.fingerprint.slice(0, 16)}-${process.platform}-${process.arch}-${process.versions.modules}`,
+      `${EXPECTED_VERSION}-${info.fingerprint.slice(0, 16)}-${process.platform}-${process.arch}-${process.versions.modules}`,
     );
     expect(info.files).toContain('runtime/wasm/felucca.wasm');
     expect(info.files).toContain('runtime/preview/index.html');
@@ -98,8 +101,8 @@ describe('managed runtime', () => {
       wasm: boolean;
     };
     expect(setupReport.ok).toBe(true);
-    expect(setupReport.pluginVersion).toBe('0.1.0');
-    expect(setupReport.cliVersion).toBe('0.1.0');
+    expect(setupReport.pluginVersion).toBe(EXPECTED_VERSION);
+    expect(setupReport.cliVersion).toBe(EXPECTED_VERSION);
     expect(setupReport.dependencies).toBe(true);
     expect(setupReport.wasm).toBe(true);
     expect(existsSync(join(setupReport.runtimeRoot, 'managed-install.json'))).toBe(true);
@@ -122,7 +125,7 @@ describe('managed runtime', () => {
     });
     expect(capsRes.status, capsRes.stderr).toBe(0);
     const caps = JSON.parse(capsRes.stdout) as { version: string; sampleRate: number };
-    expect(caps.version).toBe('0.1.0');
+    expect(caps.version).toBe(EXPECTED_VERSION);
     expect(caps.sampleRate).toBe(48000);
 
     // Tamper a file inside the managed release -> must fail closed on both check and launcher!
@@ -262,5 +265,78 @@ describe('managed runtime', () => {
         launcher.kill('SIGKILL');
       }
     }
+  });
+
+  it('[F20] auto-recovers stale setup.lock from a dead PID (ESRCH) while failing closed on live PID or empty lockfile', async () => {
+    const home = makeTempDir('felucca-f20-lock-');
+    const lockPath = join(home, 'setup.lock');
+
+    // 1. Live PID (process.pid) must fail closed and leave setup.lock intact!
+    writeFileSync(
+      lockPath,
+      JSON.stringify({ pid: process.pid, started: new Date().toISOString() }),
+      'utf8',
+    );
+    expect(() =>
+      installRuntime(REPO_ROOT, {
+        home,
+        npm: () => '',
+        checkDependencies: () => {},
+        link: false,
+      }),
+    ).toThrow(/Another setup may be running/);
+    expect(existsSync(lockPath)).toBe(true);
+
+    // 2. Fresh 0-byte lockfile must also fail closed and leave setup.lock intact!
+    writeFileSync(lockPath, '', 'utf8');
+    expect(() =>
+      installRuntime(REPO_ROOT, {
+        home,
+        npm: () => '',
+        checkDependencies: () => {},
+        link: false,
+      }),
+    ).toThrow(/Another setup may be running/);
+    expect(existsSync(lockPath)).toBe(true);
+
+    // 3. Dead PID (short-lived child process that has exited -> ESRCH) must auto-recover!
+    const deadPid = await new Promise<number>((resolvePid, rejectPid) => {
+      const child = spawn(process.execPath, ['-e', 'process.exit(0)'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      const pid = child.pid;
+      if (!pid) {
+        rejectPid(new Error('Failed to spawn short-lived child PID'));
+        return;
+      }
+      child.on('exit', () => resolvePid(pid));
+      child.on('error', rejectPid);
+    });
+
+    // Wait briefly in case OS PID table cleanup lags a few ms on Windows
+    for (let i = 0; i < 20; i++) {
+      try {
+        process.kill(deadPid, 0);
+        await new Promise((r) => setTimeout(r, 25));
+      } catch {
+        break;
+      }
+    }
+
+    writeFileSync(
+      lockPath,
+      JSON.stringify({ pid: deadPid, started: '2026-01-01T00:00:00.000Z' }),
+      'utf8',
+    );
+
+    const installed = installRuntime(REPO_ROOT, {
+      home,
+      npm: () => '',
+      checkDependencies: () => {},
+      link: false,
+    });
+    expect(existsSync(join(installed.root, 'managed-install.json'))).toBe(true);
+    expect(existsSync(lockPath)).toBe(false);
   });
 });

@@ -6,11 +6,18 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { measureAudio } from '../../src/audio/measure.ts';
 import { encodeWav, parseWavHeader } from '../../src/audio/wav.ts';
+import { loadJsEngine } from '../../src/engine-sdk/loader.ts';
 import { EngineRegistry } from '../../src/engine/registry.ts';
-import { P_INDEX, SOFT_CLIP_CEILING, type FeluccaJsEngine } from '../../src/engine/types.ts';
+import {
+  P_INDEX,
+  SOFT_CLIP_CEILING,
+  softClipSample,
+  type FeluccaJsEngine,
+} from '../../src/engine/types.ts';
 import { FeluccaError } from '../../src/errors.ts';
 import { renderDocument, renderFileToWav } from '../../src/render/render.ts';
-import { compilePatternSequence } from '../../src/render/sequence.ts';
+import { compilePatchSequence, compilePatternSequence } from '../../src/render/sequence.ts';
+import { parsePatchDocument } from '../../src/schema/patch.ts';
 import { parsePatternDocument } from '../../src/schema/pattern.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -389,5 +396,277 @@ describe('Offline Renderer (WASM, JS, Mixed, File I/O)', () => {
     };
     const unlockedRun = renderDocument(unlockedPattern, registry);
     expect(run1.metrics.sha256).not.toBe(unlockedRun.metrics.sha256);
+  });
+
+  it('renders DRUM alias grooves plus WASM and custom JS LFO modulation without base-param drift', async () => {
+    const marimba = await loadJsEngine(resolve(REPO_ROOT, 'examples/showcase/crystal-marimba.engine.mjs'));
+    const registry = await EngineRegistry.create({ jsEngines: [marimba] });
+
+    // 1. DRUM pattern using named aliases (kick, snare, chh, ohh)
+    const drumPattern = {
+      schema: 'felucca/pattern@1' as const,
+      name: 'Drum Alias Groove',
+      bpm: 124,
+      tracks: {
+        kit: {
+          engine: 'DRUM',
+          preset: 'ANALOG 808',
+          steps: [
+            { notes: ['kick', 'chh'] },
+            { note: 'ohh' },
+            { notes: ['snare', 'chh'] },
+            { note: 'clap' },
+          ],
+        },
+      },
+    };
+    const drumRes = renderDocument(drumPattern, registry);
+    expect(drumRes.metrics.nonSilent).toBe(true);
+    expect(drumRes.metrics.clippedSamples).toBe(0);
+    expect(drumRes.metrics.samplePeakDb).toBeLessThanOrEqual(-1.0 + 1e-4);
+
+    // 2. WASM LFO depth=0 is bit-identical to omitted lfo, while active LFO modulates deterministically
+    const baseFmPatch = {
+      schema: 'felucca/patch@1' as const,
+      name: 'FM6 Base',
+      engine: 'FM6',
+      preset: 'E.PIANO',
+      preview: { notes: ['C4'], bpm: 120, durationSec: 0.6 },
+    };
+    const fmBase = renderDocument(baseFmPatch, registry);
+    const fmZeroDepth = renderDocument(
+      { ...baseFmPatch, lfo: { wave: 'sine', rateHz: 6, depth: 0, target: 'INDEX' } },
+      registry,
+    );
+    expect(fmZeroDepth.metrics.sha256).toBe(fmBase.metrics.sha256);
+
+    const fmMod1 = renderDocument(
+      { ...baseFmPatch, lfo: { wave: 'sine', sync: '1/8', depth: 55, target: 'INDEX' } },
+      registry,
+    );
+    const fmMod2 = renderDocument(
+      { ...baseFmPatch, lfo: { wave: 'sine', sync: '1/8', depth: 55, target: 'INDEX' } },
+      registry,
+    );
+    expect(fmMod1.metrics.sha256).toBe(fmMod2.metrics.sha256);
+    expect(fmMod1.metrics.sha256).not.toBe(fmBase.metrics.sha256);
+    expect(fmMod1.metrics.samplePeakDb).toBeLessThanOrEqual(-1.0 + 1e-4);
+
+    // 3. Custom JS engine LFO (pitch via setPitchBend & cutoff via WARMTH) + step-lock base param preservation
+    const jsUnmod = renderDocument(
+      {
+        schema: 'felucca/pattern@1',
+        name: 'Marimba Unmod',
+        bpm: 120,
+        tracks: {
+          mallet: {
+            engine: 'crystal-marimba',
+            preset: 'CRYSTAL',
+            steps: [{ note: 'C4', locks: { WARMTH: 30 } }, { note: 'E4' }],
+          },
+        },
+      },
+      registry,
+    );
+    const jsPitchMod = renderDocument(
+      {
+        schema: 'felucca/pattern@1',
+        name: 'Marimba Pitch Mod',
+        bpm: 120,
+        tracks: {
+          mallet: {
+            engine: 'crystal-marimba',
+            preset: 'CRYSTAL',
+            lfo: { wave: 'sine', rateHz: 6.5, depth: 2, target: 'pitch' },
+            steps: [{ note: 'C4', locks: { WARMTH: 30 } }, { note: 'E4' }],
+          },
+        },
+      },
+      registry,
+    );
+    const jsCutoffMod = renderDocument(
+      {
+        schema: 'felucca/pattern@1',
+        name: 'Marimba Cutoff Mod',
+        bpm: 120,
+        tracks: {
+          mallet: {
+            engine: 'crystal-marimba',
+            preset: 'CRYSTAL',
+            lfo: { wave: 'tri', sync: '1/16', depth: 50, target: 'cutoff' },
+            steps: [{ note: 'C4', locks: { WARMTH: 30 } }, { note: 'E4' }],
+          },
+        },
+      },
+      registry,
+    );
+    expect(jsPitchMod.metrics.sha256).not.toBe(jsUnmod.metrics.sha256);
+    expect(jsCutoffMod.metrics.sha256).not.toBe(jsUnmod.metrics.sha256);
+    expect(jsCutoffMod.metrics.sha256).not.toBe(jsPitchMod.metrics.sha256);
+    expect(jsPitchMod.metrics.samplePeakDb).toBeLessThanOrEqual(-1.0 + 1e-4);
+    expect(jsCutoffMod.metrics.samplePeakDb).toBeLessThanOrEqual(-1.0 + 1e-4);
+  });
+
+  it('extends FX ring-out tail when sends > 0, routes JS-only and mixed tracks through unified WASM FX bus, and soft-clips once', async () => {
+    const constantKneeEngine: FeluccaJsEngine = {
+      id: 'knee-probe',
+      name: 'KNEE_PROBE',
+      params: [{ index: 7, label: 'LVL', fmt: 'pct', min: 0, max: 100, def: 100 }],
+      presets: [{ index: 0, name: 'FLAT', params: [100], env: [0, 40, 127, 0], fenv: 0, mono: true }],
+      createPart() {
+        let active = false;
+        return {
+          reset() {
+            active = false;
+          },
+          setParam() {},
+          noteOn() {
+            active = true;
+          },
+          noteOff() {
+            active = false;
+          },
+          allNotesOff() {
+            active = false;
+          },
+          render(outL, outR, n) {
+            if (!active) return;
+            // 3.48 * PART_HEADROOM (0.25) = 0.87 (strictly inside soft-clipper knee 0.8414..0.8913)
+            for (let i = 0; i < n; i++) {
+              outL[i] += 3.48;
+              outR[i] -= 3.48;
+            }
+          },
+        };
+      },
+    };
+    const registry = await EngineRegistry.create({
+      jsEngines: [createSineJsEngine(), constantKneeEngine],
+    });
+
+    // 1. Tail unchanged when sends are 0, extended when delay/reverb sends > 0 (capped <= 4.0s)
+    const dryPatch = parsePatchDocument(
+      {
+        schema: 'felucca/patch@1',
+        name: 'Dry Staccato',
+        engine: 'ANALOG',
+        preset: 'PLUCK',
+        amp: { release: 8 },
+        preview: { notes: ['C4'], durationSec: 0.2 },
+      },
+      registry,
+    );
+    const zeroSendsPatch = parsePatchDocument(
+      {
+        schema: 'felucca/patch@1',
+        name: 'Zero Sends Staccato',
+        engine: 'ANALOG',
+        preset: 'PLUCK',
+        amp: { release: 8 },
+        sends: { chorus: 0, delay: 0, reverb: 0 },
+        preview: { notes: ['C4'], durationSec: 0.2 },
+      },
+      registry,
+    );
+    const wetReverbPatch = parsePatchDocument(
+      {
+        schema: 'felucca/patch@1',
+        name: 'Wet Reverb Staccato',
+        engine: 'ANALOG',
+        preset: 'PLUCK',
+        amp: { release: 8 },
+        sends: { reverb: 75 },
+        fx: { reverbSize: 80, reverbDamp: 30 },
+        preview: { notes: ['C4'], durationSec: 0.2 },
+      },
+      registry,
+    );
+    const seqDry = compilePatchSequence(dryPatch);
+    const seqZero = compilePatchSequence(zeroSendsPatch);
+    const seqWet = compilePatchSequence(wetReverbPatch);
+    expect(seqZero.tailFrames).toBe(seqDry.tailFrames);
+    expect(seqWet.tailFrames).toBeGreaterThan(seqDry.tailFrames + 48000);
+    expect(seqWet.tailFrames).toBeLessThanOrEqual(4 * 48000);
+
+    // 2. JS-only patch with sends.reverb + sends.delay rings out through unified WASM FX bus!
+    const jsDryStaccato = renderDocument(
+      {
+        schema: 'felucca/patch@1',
+        name: 'JS Dry Short',
+        engine: 'custom-sine',
+        preset: 'PURE',
+        preview: { notes: ['C5'], durationSec: 0.12 },
+      },
+      registry,
+      { tailSec: 0.8 },
+    );
+    const jsWetStaccato = renderDocument(
+      {
+        schema: 'felucca/patch@1',
+        name: 'JS Wet Short',
+        engine: 'custom-sine',
+        preset: 'PURE',
+        sends: { delay: 65, reverb: 80 },
+        fx: { delayTimeMs: 200, delayFeedback: 50, reverbSize: 75, reverbDamp: 30 },
+        preview: { notes: ['C5'], durationSec: 0.12 },
+      },
+      registry,
+      { tailSec: 0.8 },
+    );
+    // After noteOff (~0.09s = 4320 frames), dry JS sine is 0.0, whereas unified FX bus has echo + reverb!
+    let dryTailEnergy = 0;
+    let wetTailEnergy = 0;
+    for (let i = 9600; i < 24000; i++) {
+      dryTailEnergy += jsDryStaccato.left[i] * jsDryStaccato.left[i];
+      wetTailEnergy += jsWetStaccato.left[i] * jsWetStaccato.left[i];
+    }
+    expect(Math.sqrt(dryTailEnergy / 14400)).toBeLessThan(1e-6);
+    expect(Math.sqrt(wetTailEnergy / 14400)).toBeGreaterThan(1e-3);
+    expect(jsWetStaccato.metrics.samplePeakDb).toBeLessThanOrEqual(-1.0 + 1e-4);
+
+    // 3. Proof of single master soft-clipper on JS-only render (no double softClipBuffer)
+    const kneeRes = renderDocument(
+      {
+        schema: 'felucca/patch@1',
+        name: 'Knee Probe',
+        engine: 'knee-probe',
+        preview: { notes: ['C4'], durationSec: 0.1 },
+      },
+      registry,
+      { tailSec: 0.05 },
+    );
+    const expectedOnce = softClipSample(Math.fround(3.48 * 0.25));
+    const doubleClipped = softClipSample(expectedOnce);
+    expect(Math.abs(expectedOnce - doubleClipped)).toBeGreaterThan(1e-3);
+    expect(kneeRes.left[10]).toBeCloseTo(expectedOnce, 5);
+    expect(kneeRes.right[10]).toBeCloseTo(-expectedOnce, 5);
+
+    // 4. Mixed WASM + JS with shared stereo FX bus
+    const mixedFx = renderDocument(
+      {
+        schema: 'felucca/pattern@1',
+        name: 'Mixed Shared FX',
+        bpm: 120,
+        fx: { delaySync: '1/8', delayFeedback: 50, reverbSize: 65, reverbDamp: 40 },
+        tracks: {
+          drums: {
+            engine: 'DRUM',
+            preset: 'CLUB 909',
+            sends: { reverb: 20 },
+            steps: [{ note: 'kick' }, { note: 'chh' }, { note: 'snare' }, { note: 'ohh' }],
+          },
+          jsChime: {
+            engine: 'custom-sine',
+            preset: 'PURE',
+            sends: { chorus: 35, delay: 55, reverb: 60 },
+            steps: [{ note: 'E5' }, null, { note: 'B4' }, null],
+          },
+        },
+      },
+      registry,
+    );
+    expect(mixedFx.metrics.nonSilent).toBe(true);
+    expect(mixedFx.metrics.clippedSamples).toBe(0);
+    expect(mixedFx.metrics.samplePeakDb).toBeLessThanOrEqual(-1.0 + 1e-4);
   });
 });

@@ -1,0 +1,28 @@
+{
+  "schema": "felucca/patch@1",
+  "name": "DRUM — Club 909 Choke Groove",
+  "engine": "DRUM",
+  "preset": "CLUB 909",
+  "params": {
+    "KIT": "909",
+    "TUNE": 1,
+    "DECAY": 62,
+    "SNAP": 80,
+    "PUNCH": 82,
+    "TONE": 98,
+    "HATDC": 70,
+    "DRIVE": 34
+  },
+  "gainDb": 1,
+  "sends": {
+    "reverb": 14
+  },
+  "fx": {
+    "reverbSize": 48,
+    "reverbDamp": 45
+  },
+  "preview": {
+    "notes": ["kick", "chh", "snare", "ohh", "chh", "kick", "clap", "chh"],
+    "bpm": 126
+  }
+}

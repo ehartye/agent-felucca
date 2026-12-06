@@ -260,6 +260,125 @@
       "presetName": "METAL",
       "sha256": "fde23e7583a5b32f353c90dc11b49f64206758b7ae87dedceb0debeadf74dca4",
       "peak": 0.20652
+    },
+    {
+      "engine": "fm6",
+      "presetIndex": 0,
+      "presetName": "E.PIANO",
+      "sha256": "d9dc91c9f47fb4b0180a7a4efa77f7fe63fd47ea40b04490118d0ba6a754ea98",
+      "peak": 0.565262
+    },
+    {
+      "engine": "fm6",
+      "presetIndex": 1,
+      "presetName": "DX BASS",
+      "sha256": "45abea8e4a76758b136fd4d3319b6d2d5c0fd933d2289c9c2859a49f0f9e5f39",
+      "peak": 0.262451
+    },
+    {
+      "engine": "fm6",
+      "presetIndex": 2,
+      "presetName": "BRASS",
+      "sha256": "888ea49ae11f461b826272b5ceea2f35d902997a64adc44b0a870528698a247a",
+      "peak": 0.640945
+    },
+    {
+      "engine": "fm6",
+      "presetIndex": 3,
+      "presetName": "GLASS BELL",
+      "sha256": "702d52d053127f8ff16f90813974a668ab1a0670933de2dc1c1c52a613dbbf58",
+      "peak": 0.423553
+    },
+    {
+      "engine": "fm6",
+      "presetIndex": 4,
+      "presetName": "WARM PAD",
+      "sha256": "07cb4d0d515e2323a4429cadd05221efbbe856b7bc0749d6d4ce2952e48f5302",
+      "peak": 0.458115
+    },
+    {
+      "engine": "fm6",
+      "presetIndex": 5,
+      "presetName": "TUBULAR",
+      "sha256": "eaf3692488880846c668a4d4d7dab39fb042e8b89e4d58454be6e5dbbf374f12",
+      "peak": 0.391586
+    },
+    {
+      "engine": "phys",
+      "presetIndex": 0,
+      "presetName": "NYLON GTR",
+      "sha256": "eefb20b60b25112df7301d42b81d42402b5bd7c83538279d1eb7f8565a6bf22f",
+      "peak": 0.417206
+    },
+    {
+      "engine": "phys",
+      "presetIndex": 1,
+      "presetName": "KOTO",
+      "sha256": "4e85ec372d9959f0a8da82d9548788a4d626614b320bb78aa16834baf12305e7",
+      "peak": 0.346573
+    },
+    {
+      "engine": "phys",
+      "presetIndex": 2,
+      "presetName": "CELLO BOW",
+      "sha256": "e429334458a69851718504883f1a9d872fd696a9dfb86f11d22dca9ede89673b",
+      "peak": 0.694016
+    },
+    {
+      "engine": "phys",
+      "presetIndex": 3,
+      "presetName": "MARIMBA",
+      "sha256": "63d594559e4576f673d51838795897f3a1f20abc9f235b939edc7c9e1b516367",
+      "peak": 0.423805
+    },
+    {
+      "engine": "phys",
+      "presetIndex": 4,
+      "presetName": "TEMPLE BELL",
+      "sha256": "843c49ecee0f3e3e0cf1dfc4011a65fbfe51a391160dc19835958c8e920cfa26",
+      "peak": 0.670029
+    },
+    {
+      "engine": "phys",
+      "presetIndex": 5,
+      "presetName": "SYMP HARP",
+      "sha256": "155bc6fd5bf0a91d0ffd4b9fafa0918e50a94569863fde03f3e9bb71f3251d3e",
+      "peak": 0.571671
+    },
+    {
+      "engine": "drum",
+      "presetIndex": 0,
+      "presetName": "ANALOG 808",
+      "sha256": "b7114be9f372d41c48dc0173d5752b32427c19b9321e9dfc0e6f040084615fcc",
+      "peak": 0.713058
+    },
+    {
+      "engine": "drum",
+      "presetIndex": 1,
+      "presetName": "CLUB 909",
+      "sha256": "05ab6c530a4e0f708fe2259d4026e1d71a15c3b5b86f979f4a7054e309b13a76",
+      "peak": 0.708755
+    },
+    {
+      "engine": "drum",
+      "presetIndex": 2,
+      "presetName": "ELECTRO",
+      "sha256": "5ed53d36e27dec98a835f8222c94a8fc4529dcf56b86d603528a3235d766dbd9",
+      "peak": 0.725403
+    },
+    {
+      "engine": "drum",
+      "presetIndex": 3,
+      "presetName": "CHIP KIT",
+      "sha256": "b3f27cbd58e6b2971f9ff32d88d362c15d3500bec65ee2e61ecd4fb3d8b19006",
+      "peak": 0.592316
+    },
+    {
+      "engine": "drum",
+      "presetIndex": 4,
+      "presetName": "CRUNCH KIT",
+      "sha256": "01ac4f64166a421cb431ef55ed8288b944aaf95e673d6ada59f33ee72fae3fac",
+      "peak": 0.805679
     }
   ]
 }
