@@ -15,11 +15,31 @@
  * @property {(part: number, presetIdx: number) => void} fl_load_preset
  * @property {(part: number, paramIdx: number, value: number) => void} fl_set_param
  * @property {(part: number, gainQ15: number, panQ15: number) => void} fl_set_part_mix
+ * @property {(part: number, wave: number, rateMilliHz: number, depthQ8: number, dest: number, resetPhase: number) => void} fl_set_part_lfo
+ * @property {(part: number, chorusQ15: number, delayQ15: number, reverbQ15: number) => void} fl_set_part_fx
+ * @property {(delaySamples: number, delayFbQ15: number, reverbSizeQ15: number, reverbDampQ15: number) => void} fl_set_fx_params
  * @property {(part: number, note: number, vel: number) => void} fl_note_on
  * @property {(part: number, note: number) => void} fl_note_off
  * @property {(nFrames: number) => number} fl_render
  * @property {() => number} fl_out_l
  * @property {() => number} fl_out_r
+ *
+ * @typedef {object} BrowserLfoState
+ * @property {number} wave
+ * @property {number} rateHz
+ * @property {number} depth
+ * @property {number} dest
+ *
+ * @typedef {object} BrowserSendsState
+ * @property {number} [chorus]
+ * @property {number} [delay]
+ * @property {number} [reverb]
+ *
+ * @typedef {object} BrowserFxParamsState
+ * @property {number} [delayTimeMs]
+ * @property {number} [delayFeedback]
+ * @property {number} [reverbSize]
+ * @property {number} [reverbDamp]
  *
  * @typedef {object} BrowserLabState
  * @property {number} engineIndex
@@ -30,6 +50,9 @@
  * @property {number} fenv
  * @property {boolean} mono
  * @property {number} [gainDb]
+ * @property {BrowserLfoState} [lfo]
+ * @property {BrowserSendsState} [sends]
+ * @property {BrowserFxParamsState} [fx]
  */
 
 export const SAMPLE_RATE = 48000;
@@ -141,6 +164,45 @@ export async function loadBrowserWasmHost(wasmUrl = './wasm/felucca.wasm') {
     }
     const gainQ15 = Math.max(0, Math.min(131072, Math.round(32767 * Math.pow(10, (state.gainDb ?? 2) / 20))));
     ex.fl_set_part_mix(0, gainQ15, 0);
+
+    if (state.lfo && state.lfo.dest > 0 && state.lfo.depth !== 0) {
+      const wave = Math.max(0, Math.min(4, Math.round(state.lfo.wave)));
+      const rateMilliHz = Math.max(50, Math.min(40000, Math.round((state.lfo.rateHz || 4) * 1000)));
+      const depthQ8 = Math.max(-32512, Math.min(32512, Math.round(state.lfo.depth * 256)));
+      const dest = Math.max(0, Math.min(12, Math.round(state.lfo.dest)));
+      if (depthQ8 !== 0) {
+        ex.fl_set_part_lfo(0, wave, rateMilliHz, depthQ8, dest, 1);
+      }
+    }
+
+    if (state.fx) {
+      const delaySamples = Math.max(
+        480,
+        Math.min(96000, Math.round(((state.fx.delayTimeMs ?? 375) / 1000) * SAMPLE_RATE)),
+      );
+      const delayFbQ15 = Math.max(
+        0,
+        Math.min(29491, Math.round(((state.fx.delayFeedback ?? 45) / 100) * 32768)),
+      );
+      const reverbSizeQ15 = Math.max(
+        0,
+        Math.min(32767, Math.round(((state.fx.reverbSize ?? 60) / 100) * 32767)),
+      );
+      const reverbDampQ15 = Math.max(
+        0,
+        Math.min(32767, Math.round(((state.fx.reverbDamp ?? 40) / 100) * 32767)),
+      );
+      ex.fl_set_fx_params(delaySamples, delayFbQ15, reverbSizeQ15, reverbDampQ15);
+    }
+
+    if (state.sends) {
+      const chorusQ15 = Math.max(0, Math.min(32767, Math.round(((state.sends.chorus ?? 0) / 100) * 32767)));
+      const delayQ15 = Math.max(0, Math.min(32767, Math.round(((state.sends.delay ?? 0) / 100) * 32767)));
+      const reverbQ15 = Math.max(0, Math.min(32767, Math.round(((state.sends.reverb ?? 0) / 100) * 32767)));
+      if (chorusQ15 > 0 || delayQ15 > 0 || reverbQ15 > 0) {
+        ex.fl_set_part_fx(0, chorusQ15, delayQ15, reverbQ15);
+      }
+    }
   }
 
   /**

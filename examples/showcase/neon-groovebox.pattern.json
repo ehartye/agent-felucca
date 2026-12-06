@@ -1,0 +1,171 @@
+{
+  "schema": "felucca/pattern@1",
+  "name": "Neon Groovebox 909",
+  "bpm": 124,
+  "stepsPerBeat": 4,
+  "swing": 0.08,
+  "loops": 2,
+  "fx": {
+    "delaySync": "3/16",
+    "delayFeedback": 46,
+    "reverbSize": 66,
+    "reverbDamp": 36
+  },
+  "tracks": {
+    "drums": {
+      "engine": "DRUM",
+      "preset": "CLUB 909",
+      "params": {
+        "PUNCH": 82,
+        "SNAP": 80,
+        "HATDC": 68,
+        "DRIVE": 32
+      },
+      "gainDb": -1.5,
+      "pan": 0,
+      "sends": {
+        "reverb": 10
+      },
+      "steps": [
+        { "notes": ["kick", "chh"], "vel": 118 },
+        { "note": "chh", "vel": 74 },
+        { "note": "ohh", "vel": 94 },
+        { "note": "chh", "vel": 82 },
+        { "notes": ["kick", "snare", "clap"], "vel": 116, "accent": true },
+        { "note": "chh", "vel": 72 },
+        { "note": "ohh", "vel": 92 },
+        { "note": "chh", "vel": 84 },
+        { "notes": ["kick", "chh"], "vel": 116 },
+        { "note": "chh", "vel": 76 },
+        { "note": "ohh", "vel": 96 },
+        { "note": "kick", "vel": 98 },
+        { "notes": ["kick", "snare", "clap"], "vel": 120, "accent": true },
+        { "note": "chh", "vel": 78 },
+        { "note": "ohh", "vel": 98 },
+        { "note": "chh", "vel": 88 }
+      ]
+    },
+    "bass": {
+      "engine": "FM6",
+      "preset": "DX BASS",
+      "params": {
+        "INDEX": 78,
+        "MDEC": 40,
+        "FBK": 50
+      },
+      "mono": true,
+      "gainDb": -3.5,
+      "pan": -0.06,
+      "sends": {
+        "chorus": 14
+      },
+      "steps": [
+        { "note": "C2", "vel": 114, "gate": 0.8 },
+        null,
+        { "note": "C3", "vel": 96, "gate": 0.55, "locks": { "INDEX": 92 } },
+        { "note": "C2", "vel": 88, "gate": 0.6 },
+        null,
+        { "note": "Eb2", "vel": 104, "gate": 0.75 },
+        { "note": "F2", "vel": 108, "gate": 0.8 },
+        null,
+        { "note": "Ab1", "vel": 114, "gate": 0.85 },
+        null,
+        { "note": "Ab2", "vel": 98, "gate": 0.55, "locks": { "INDEX": 90 } },
+        null,
+        { "note": "G1", "vel": 112, "gate": 0.8 },
+        { "note": "G2", "vel": 96, "gate": 0.6 },
+        { "note": "Bb2", "vel": 106, "gate": 0.75, "locks": { "INDEX": 96 } },
+        { "note": "B2", "vel": 102, "gate": 0.65 }
+      ]
+    },
+    "acid": {
+      "engine": "ANALOG",
+      "preset": "ACID",
+      "params": {
+        "WAVE": "SAW",
+        "CUT": 58,
+        "RES": 86,
+        "DRV": 40
+      },
+      "amp": {
+        "attack": 1,
+        "decay": 36,
+        "sustain": 18,
+        "release": 18
+      },
+      "filterType": "lp",
+      "fenv": 48,
+      "mono": true,
+      "gainDb": -5.5,
+      "pan": -0.24,
+      "lfo": {
+        "wave": "tri",
+        "sync": "1/4",
+        "depth": 28,
+        "target": "CUT"
+      },
+      "sends": {
+        "delay": 42,
+        "reverb": 22
+      },
+      "steps": [
+        null,
+        { "note": "G3", "vel": 96, "gate": 0.55 },
+        { "note": "C4", "vel": 110, "gate": 0.7, "accent": true },
+        { "note": "Eb4", "vel": 98, "gate": 0.6 },
+        null,
+        { "note": "D4", "vel": 94, "gate": 0.55 },
+        { "note": "C4", "vel": 106, "gate": 0.75, "locks": { "RES": 98 } },
+        { "note": "G3", "vel": 88, "gate": 0.5 },
+        null,
+        { "note": "Ab3", "vel": 96, "gate": 0.55 },
+        { "note": "C4", "vel": 112, "gate": 0.75, "accent": true },
+        { "note": "F4", "vel": 104, "gate": 0.65 },
+        null,
+        { "note": "Eb4", "vel": 98, "gate": 0.6 },
+        { "note": "D4", "vel": 108, "gate": 0.7, "accent": true },
+        { "note": "B3", "vel": 92, "gate": 0.55 }
+      ]
+    },
+    "chords": {
+      "engine": "PHASE",
+      "preset": "STRING",
+      "params": {
+        "DCW": 56,
+        "ENV": 48,
+        "DTN": 14
+      },
+      "amp": {
+        "attack": 10,
+        "decay": 64,
+        "sustain": 78,
+        "release": 44
+      },
+      "gainDb": -6.5,
+      "pan": 0.24,
+      "sends": {
+        "chorus": 36,
+        "delay": 24,
+        "reverb": 48
+      },
+      "steps": [
+        { "notes": ["C4", "Eb4", "G4", "Bb4"], "vel": 92, "gate": 3.5 },
+        null,
+        null,
+        null,
+        { "notes": ["F3", "Ab3", "C4", "Eb4"], "vel": 90, "gate": 3.5 },
+        null,
+        null,
+        null,
+        { "notes": ["Ab3", "C4", "Eb4", "G4"], "vel": 94, "gate": 3.5 },
+        null,
+        null,
+        null,
+        { "notes": ["G3", "C4", "D4", "F4"], "vel": 92, "gate": 3.4 },
+        null,
+        null,
+        null
+      ]
+    }
+  }
+}

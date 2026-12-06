@@ -11,7 +11,7 @@
     />
     <meta
       name="description"
-      content="Listen to multi-track 48 kHz renders and play the 6-engine MIT Felucca-Engines WebAssembly synthesizer live in your browser."
+      content="Listen to multi-track 48 kHz renders and play the 9-engine MIT WebAssembly synthesizer live in your browser."
     />
     <link rel="stylesheet" href="./style.css" />
   </head>
@@ -23,14 +23,14 @@
           <div class="model-row">
             <span class="screw" aria-hidden="true"></span>
             <span class="model-badge">FL-01 · MIT LICENSE</span>
-            <span class="spec-pill">61 KB WASM · 0 IMPORTS · 48 KHZ</span>
+            <span class="spec-pill">102 KB WASM · 0 IMPORTS · 48 KHZ</span>
           </div>
           <h1 class="hero-title">AGENT-FELUCCA</h1>
           <p class="hero-lead">
-            A deterministic 6-engine WebAssembly synthesizer and dynamic Float32 JS/TS engine SDK
+            A deterministic 9-engine WebAssembly synthesizer and dynamic Float32 JS/TS engine SDK
             for coding agents — built on Hügelton Instruments&rsquo; MIT
-            <code>Felucca-Engines</code> with a zero-ffmpeg 48 kHz WAV handoff to
-            <code>agent-beeps</code>.
+            <code>Felucca-Engines</code> plus clean-room MIT FM, physical modeling, drum, LFO, and
+            stereo FX with a zero-ffmpeg 48 kHz WAV handoff to <code>agent-beeps</code>.
           </p>
           <div class="hero-actions">
             <a class="hw-btn hw-btn-primary" href="#patch-lab">Play live WASM synth</a>
@@ -47,7 +47,7 @@
         <aside class="spec-plate" aria-label="Architecture summary">
           <div class="spec-row">
             <span class="spec-key">DSP CORE</span>
-            <span class="spec-val">6 C/WASM engines · 37 presets</span>
+            <span class="spec-val">9 C/WASM engines · 54 presets</span>
           </div>
           <div class="spec-row">
             <span class="spec-key">CUSTOM SDK</span>
@@ -108,13 +108,13 @@
         <div class="section-head">
           <div>
             <p class="eyebrow">LIVE IN-BROWSER SYNTHESIS · REAL <code>runtime/wasm/felucca.wasm</code></p>
-            <h2 id="lab-heading" class="section-title">6-Engine WASM Patch Lab</h2>
+            <h2 id="lab-heading" class="section-title">9-Engine WASM Patch Lab</h2>
           </div>
           <p class="section-note">
-            Every sound below is synthesized locally in your browser by the exact same 61 KB,
+            Every sound below is synthesized locally in your browser by the exact same 102 KB,
             zero-import WebAssembly binary that powers the CLI. Change mode parameters like
-            <code>ANALOG &rarr; WAVE</code> or <code>NOISE &rarr; MODE</code> to watch dynamic
-            knob labels update live from C metadata.
+            <code>ANALOG &rarr; WAVE</code>, <code>PHYS &rarr; MODEL</code>, or
+            <code>NOISE &rarr; MODE</code> to watch dynamic knob labels update live from C metadata.
           </p>
         </div>
 
@@ -170,6 +170,18 @@
             </div>
           </div>
 
+          <!-- LFO Modulation + Stereo Send FX -->
+          <div class="voice-controls mod-fx-controls">
+            <div class="voice-group">
+              <span class="control-micro">LFO MODULATION</span>
+              <div class="mini-slider-row" id="lab-lfo-grid"></div>
+            </div>
+            <div class="voice-group">
+              <span class="control-micro">STEREO SEND FX</span>
+              <div class="mini-slider-row mini-slider-row-3" id="lab-fx-grid"></div>
+            </div>
+          </div>
+
           <!-- Live Patch JSON + Export -->
           <details class="code-drawer" open>
             <summary class="code-drawer-summary">
@@ -202,12 +214,12 @@
         <div class="showcase-grid" id="pattern-grid" aria-live="polite"></div>
       </section>
 
-      <!-- SECTION 3: 6 ENGINE SPOTLIGHTS -->
+      <!-- SECTION 3: 9 ENGINE SPOTLIGHTS -->
       <section id="spotlights" class="panel-section" aria-labelledby="spotlights-heading">
         <div class="section-head">
           <div>
             <p class="eyebrow">SINGLE-ENGINE CHARACTER DEMOS</p>
-            <h2 id="spotlights-heading" class="section-title">Six Built-In MIT Engines</h2>
+            <h2 id="spotlights-heading" class="section-title">Nine Built-In MIT Engines</h2>
           </div>
           <p class="section-note">
             Focused 2-second motifs isolating each engine&rsquo;s voice. Click

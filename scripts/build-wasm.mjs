@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -124,6 +125,7 @@ function buildWithEmcc(emccBin, outPath) {
 function buildWithDockerEmcc(outPath) {
   const stageDir = mkdtempSync(join(REPO_ROOT, '.tmp-wasm-'));
   try {
+    chmodSync(stageDir, 0o777);
     const stageOut = join(stageDir, 'felucca.wasm');
     const relOut = toPosix(relative(REPO_ROOT, stageOut));
     const args = [
@@ -160,6 +162,50 @@ function buildWithDockerEmcc(outPath) {
 
 async function compileWasm(outPath) {
   const attempts = [];
+  const rawBackend = process.env.FELUCCA_BACKEND?.trim();
+
+  if (rawBackend) {
+    const backend = rawBackend.toLowerCase();
+    if (backend === 'clang') {
+      const clangBin = process.env.FELUCCA_CLANG || 'clang';
+      const res = buildWithClang(clangBin, outPath);
+      if (!res.error && res.status === 0) {
+        return process.env.FELUCCA_CLANG ? 'env:FELUCCA_CLANG' : 'backend:clang';
+      }
+      fail(
+        'E_TOOLCHAIN',
+        `FELUCCA_BACKEND=clang failed (${clangBin}): ${res.stderr || res.error?.message || `exit ${res.status}`}`,
+      );
+    }
+    if (backend === 'emcc') {
+      const emccBin = process.env.FELUCCA_EMCC || (process.platform === 'win32' ? 'emcc.bat' : 'emcc');
+      const res = buildWithEmcc(emccBin, outPath);
+      if (!res.error && res.status === 0) {
+        return process.env.FELUCCA_EMCC ? 'env:FELUCCA_EMCC' : 'backend:emcc';
+      }
+      fail(
+        'E_TOOLCHAIN',
+        `FELUCCA_BACKEND=emcc failed (${emccBin}): ${res.stderr || res.error?.message || `exit ${res.status}`}`,
+      );
+    }
+    if (backend === 'docker') {
+      if (!hasDocker()) {
+        fail('E_TOOLCHAIN', 'FELUCCA_BACKEND=docker requested, but Docker is unavailable.');
+      }
+      const res = buildWithDockerEmcc(outPath);
+      if (!res.error && res.status === 0) {
+        return `docker:${DOCKER_EMSCRIPTEN_IMAGE}`;
+      }
+      fail(
+        'E_TOOLCHAIN',
+        `FELUCCA_BACKEND=docker failed: ${res.stderr || res.error?.message || `exit ${res.status}`}`,
+      );
+    }
+    fail(
+      'E_USAGE',
+      `Invalid FELUCCA_BACKEND "${rawBackend}" (expected "clang", "emcc", or "docker")`,
+    );
+  }
 
   if (process.env.FELUCCA_CLANG) {
     const res = buildWithClang(process.env.FELUCCA_CLANG, outPath);
