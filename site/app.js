@@ -1,32 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Interactive browser controller for the agent-felucca GitHub Pages showcase
 
-import { encodeFloat32WavBlob, loadBrowserWasmHost, SAMPLE_RATE } from './wasm-browser.js';
-
-const FILTER_TYPES = ['lp', 'bp', 'hp'];
-const LFO_WAVES = [
-  { id: 'sine', label: 'SIN' },
-  { id: 'tri', label: 'TRI' },
-  { id: 'saw', label: 'SAW' },
-  { id: 'sqr', label: 'SQR' },
-  { id: 'sh', label: 'S&H' },
-];
-const LFO_SYNC_DIVISORS = {
-  '1/1': 240,
-  '1/2': 120,
-  '1/4': 60,
-  '1/8': 30,
-  '1/16': 15,
-  '1/4t': 40,
-  '1/8t': 20,
-  '1/16t': 10,
-};
-const DELAY_SYNC_BEATS = {
-  '1/4': 1,
-  '3/16': 0.75,
-  '1/8': 0.5,
-  '1/16': 0.25,
-};
+import {
+  applyRecipeToLabState,
+  buildLabPatchDocument,
+  createLabState,
+  encodeFloat32WavBlob,
+  FILTER_TYPES,
+  LFO_WAVES,
+  loadBrowserWasmHost,
+  SAMPLE_RATE,
+  syncLabParamGrid,
+} from './wasm-browser.js';
 const KEYBOARD_NOTES = [
   { midi: 60, name: 'C4', key: 'a', sharp: false },
   { midi: 61, name: 'C#4', key: 'w', sharp: true },
@@ -101,6 +86,7 @@ const trackControllers = new Map();
 let wasmHost = null;
 let labState = null;
 let labDynamicParams = [];
+let labLfoTargetSelect = null;
 let lastLabRender = null;
 
 function showError(msg) {
@@ -335,115 +321,11 @@ function drawTrackWaveform(canvas, peaks, progress = 0) {
 // ---------- Patch Lab Helpers ----------
 
 function createDefaultLabState(engineIndex, presetIndex = 0) {
-  const eng = wasmHost.engines[engineIndex];
-  const preset = eng.presets[presetIndex] ?? eng.presets[0];
-  return {
-    engineIndex: eng.index,
-    engineId: eng.id,
-    engineName: eng.name,
-    presetIndex: preset ? preset.index : -1,
-    presetName: preset ? preset.name : null,
-    params: preset ? [...preset.params] : eng.params.map((p) => p.def),
-    amp: {
-      attack: preset ? preset.env[0] : 2,
-      decay: preset ? preset.env[1] : 48,
-      sustain: preset ? preset.env[2] : 64,
-      release: preset ? preset.env[3] : 32,
-    },
-    filterTypeIndex: 0,
-    fenv: preset ? preset.fenv : 0,
-    mono: preset ? Boolean(preset.mono) : false,
-    gainDb: 2,
-    lfo: {
-      wave: 0,
-      rateHz: 4.5,
-      depth: 0,
-      dest: 0,
-    },
-    sends: {
-      chorus: 0,
-      delay: 0,
-      reverb: 0,
-    },
-    fx: undefined,
-  };
-}
-
-function formatParamValue(desc, rawVal) {
-  if (desc.fmt === 'enum' && Array.isArray(desc.names)) {
-    const idx = Math.round(rawVal) - desc.min;
-    if (idx >= 0 && idx < desc.names.length) return desc.names[idx];
-  }
-  if (desc.unit) return `${rawVal} ${desc.unit}`;
-  if (desc.fmt === 'semi') return rawVal > 0 ? `+${rawVal} st` : `${rawVal} st`;
-  return String(rawVal);
+  return createLabState(wasmHost, engineIndex, presetIndex);
 }
 
 function buildPatchDocument() {
-  const paramsObj = {};
-  for (let i = 0; i < labDynamicParams.length && i < 8; i++) {
-    const desc = labDynamicParams[i];
-    const val = labState.params[i];
-    if (desc.fmt === 'enum' && Array.isArray(desc.names)) {
-      const idx = Math.round(val) - desc.min;
-      paramsObj[desc.label] = idx >= 0 && idx < desc.names.length ? desc.names[idx] : val;
-    } else {
-      paramsObj[desc.label] = val;
-    }
-  }
-
-  const doc = {
-    schema: 'felucca/patch@1',
-    name: `${labState.engineName} — ${labState.presetName || 'Custom Lab'}`,
-    engine: labState.engineName,
-  };
-  if (labState.presetName) {
-    doc.preset = labState.presetName;
-  }
-  doc.params = paramsObj;
-  doc.amp = { ...labState.amp };
-  doc.filterType = FILTER_TYPES[labState.filterTypeIndex] ?? 'lp';
-  doc.fenv = labState.fenv;
-  doc.mono = labState.mono;
-  doc.gainDb = labState.gainDb;
-  if (labState.lfo && labState.lfo.dest > 0 && labState.lfo.depth !== 0) {
-    let target = 'cutoff';
-    if (labState.lfo.dest === 1) target = 'pitch';
-    else if (labState.lfo.dest === 2) target = 'cutoff';
-    else if (labState.lfo.dest === 3) target = 'amp';
-    else if (labState.lfo.dest === 4) target = 'pan';
-    else if (labState.lfo.dest >= 5) {
-      const slot = labState.lfo.dest - 5;
-      target = labDynamicParams[slot]?.label ?? `e${slot}`;
-    }
-    doc.lfo = {
-      wave: LFO_WAVES[labState.lfo.wave]?.id ?? 'sine',
-      rateHz: Number(labState.lfo.rateHz.toFixed(2)),
-      depth: Number(labState.lfo.depth.toFixed(2)),
-      target,
-    };
-  }
-  if (
-    labState.sends &&
-    (labState.sends.chorus > 0 || labState.sends.delay > 0 || labState.sends.reverb > 0)
-  ) {
-    const sendsObj = {};
-    if (labState.sends.chorus > 0) sendsObj.chorus = labState.sends.chorus;
-    if (labState.sends.delay > 0) sendsObj.delay = labState.sends.delay;
-    if (labState.sends.reverb > 0) sendsObj.reverb = labState.sends.reverb;
-    doc.sends = sendsObj;
-  }
-  if (labState.fx) {
-    doc.fx = { ...labState.fx };
-  }
-  doc.preview = {
-    notes:
-      labState.engineId === 'drum'
-        ? ['kick', 'chh', 'snare', 'ohh', 'chh', 'kick', 'clap', 'chh']
-        : ['C4', 'E4', 'G4', 'B4'],
-    bpm: 120,
-  };
-  return doc;
+  return buildLabPatchDocument(labState, labDynamicParams);
 }
 
 function updateLabJson() {
@@ -465,59 +347,6 @@ function renderLabControls() {
   if (labEngineSummary) {
     const eng = wasmHost.engines[labState.engineIndex];
     labEngineSummary.textContent = `${eng.name} · ${eng.presets.length} presets · max ${eng.poly} voices`;
-  }
-
-  // Render 8 dynamic knobs
-  if (labParamGrid) {
-    labParamGrid.innerHTML = '';
-    labDynamicParams.forEach((desc, slot) => {
-      const cell = document.createElement('div');
-      cell.className = 'param-cell';
-
-      const top = document.createElement('div');
-      top.className = 'param-top';
-
-      const lbl = document.createElement('label');
-      lbl.className = 'param-label';
-      lbl.htmlFor = `lab-param-${slot}`;
-      lbl.textContent = `E${slot} · ${desc.label}`;
-
-      const valBadge = document.createElement('span');
-      valBadge.className = 'param-val';
-      valBadge.textContent = formatParamValue(desc, labState.params[slot]);
-
-      top.append(lbl, valBadge);
-
-      const input = document.createElement('input');
-      input.type = 'range';
-      input.id = `lab-param-${slot}`;
-      input.min = String(desc.min);
-      input.max = String(desc.max);
-      input.step = '1';
-      input.value = String(labState.params[slot]);
-
-      input.addEventListener('input', () => {
-        const nextVal = Number(input.value);
-        labState.params[slot] = nextVal;
-        valBadge.textContent = formatParamValue(desc, nextVal);
-        // Mode parameters (E0 on ANALOG/LOFI/NOISE, E1 on NOISE) can dynamically rename other slots
-        if (slot === 0 || (labState.engineId === 'noise' && slot === 1)) {
-          renderLabControls();
-        } else {
-          updateLabJson();
-        }
-      });
-
-      const hints = document.createElement('div');
-      hints.className = 'param-range-hint';
-      const minText = desc.fmt === 'enum' && desc.names?.[0] ? desc.names[0] : String(desc.min);
-      const maxText =
-        desc.fmt === 'enum' && desc.names?.length ? desc.names[desc.names.length - 1] : String(desc.max);
-      hints.innerHTML = `<span>${minText}</span><span>${maxText}</span>`;
-
-      cell.append(top, input, hints);
-      labParamGrid.append(cell);
-    });
   }
 
   // Amp ADSR sliders
@@ -731,6 +560,7 @@ function renderLabControls() {
     targetHead.append(document.createTextNode('LFO TARGET'), targetVal);
     const targetSel = document.createElement('select');
     targetSel.className = 'mini-select';
+    labLfoTargetSelect = targetSel;
     for (const optDef of targetOpts) {
       const opt = document.createElement('option');
       opt.value = String(optDef.value);
@@ -785,6 +615,19 @@ function renderLabControls() {
       wrap.append(head, range);
       labFxGrid.append(wrap);
     }
+  }
+
+  // Synchronize 8 dynamic parameter knobs (#lab-param-0..7) and LFO E0..E7 labels in place
+  if (labParamGrid) {
+    labDynamicParams = syncLabParamGrid(
+      { doc: document, paramGrid: labParamGrid, lfoTargetSelect: labLfoTargetSelect },
+      wasmHost,
+      labState,
+      (nextDyn) => {
+        labDynamicParams = nextDyn;
+        updateLabJson();
+      },
+    );
   }
 
   updateLabJson();
@@ -940,98 +783,7 @@ function loadRecipeIntoLab(recipe) {
   }
 
   selectLabEngine(engIdx, presetIdx);
-
-  if (recipe.amp) {
-    if (typeof recipe.amp.attack === 'number') labState.amp.attack = recipe.amp.attack;
-    if (typeof recipe.amp.decay === 'number') labState.amp.decay = recipe.amp.decay;
-    if (typeof recipe.amp.sustain === 'number') labState.amp.sustain = recipe.amp.sustain;
-    if (typeof recipe.amp.release === 'number') labState.amp.release = recipe.amp.release;
-  }
-  if (typeof recipe.fenv === 'number') labState.fenv = recipe.fenv;
-  if (typeof recipe.mono === 'boolean') labState.mono = recipe.mono;
-  if (typeof recipe.gainDb === 'number') labState.gainDb = Math.max(-18, Math.min(12, Math.round(recipe.gainDb)));
-  if (typeof recipe.filterType === 'string') {
-    const fIdx = FILTER_TYPES.indexOf(recipe.filterType.toLowerCase());
-    if (fIdx >= 0) labState.filterTypeIndex = fIdx;
-  }
-
-  if (recipe.params && typeof recipe.params === 'object') {
-    // Pass 1: apply E0 first so dynamic descriptors refresh for E1..E7
-    for (let pass = 0; pass < 2; pass++) {
-      const dyn = wasmHost.getDynamicParams(labState);
-      for (const [k, raw] of Object.entries(recipe.params)) {
-        const slot = dyn.findIndex(
-          (d, i) => d.label.toLowerCase() === k.toLowerCase() || `e${i}` === k.toLowerCase(),
-        );
-        if (slot < 0) continue;
-        if (pass === 0 && slot !== 0) continue;
-        const desc = dyn[slot];
-        if (typeof raw === 'string' && Array.isArray(desc.names)) {
-          const enumIdx = desc.names.findIndex((n) => n.toLowerCase() === raw.toLowerCase());
-          if (enumIdx >= 0) labState.params[slot] = desc.min + enumIdx;
-        } else if (typeof raw === 'number' && Number.isFinite(raw)) {
-          labState.params[slot] = Math.round(raw);
-        }
-      }
-    }
-  }
-
-  const recipeBpm = typeof recipe.preview?.bpm === 'number' ? recipe.preview.bpm : 120;
-
-  if (recipe.lfo && typeof recipe.lfo === 'object') {
-    const waveIdx = LFO_WAVES.findIndex((w) => w.id === String(recipe.lfo.wave ?? 'sine').toLowerCase());
-    labState.lfo.wave = waveIdx >= 0 ? waveIdx : 0;
-    if (typeof recipe.lfo.rateHz === 'number' && Number.isFinite(recipe.lfo.rateHz)) {
-      labState.lfo.rateHz = Math.max(0.05, Math.min(40, recipe.lfo.rateHz));
-    } else if (typeof recipe.lfo.sync === 'string' && LFO_SYNC_DIVISORS[recipe.lfo.sync]) {
-      labState.lfo.rateHz = Math.max(0.05, Math.min(40, recipeBpm / LFO_SYNC_DIVISORS[recipe.lfo.sync]));
-    }
-    labState.lfo.depth =
-      typeof recipe.lfo.depth === 'number' && Number.isFinite(recipe.lfo.depth)
-        ? Math.max(-127, Math.min(127, recipe.lfo.depth))
-        : 0;
-    const rawTarget = String(recipe.lfo.target ?? '').trim().toLowerCase();
-    const dyn = wasmHost.getDynamicParams(labState);
-    if (rawTarget === 'pitch') labState.lfo.dest = 1;
-    else if (rawTarget === 'cutoff') labState.lfo.dest = 2;
-    else if (rawTarget === 'amp') labState.lfo.dest = 3;
-    else if (rawTarget === 'pan') labState.lfo.dest = 4;
-    else {
-      const slotMatch = /^e([0-7])$/.exec(rawTarget);
-      if (slotMatch) {
-        labState.lfo.dest = 5 + Number(slotMatch[1]);
-      } else {
-        const slotIdx = dyn.findIndex((d) => d.label.toLowerCase() === rawTarget);
-        labState.lfo.dest = slotIdx >= 0 ? 5 + slotIdx : 0;
-      }
-    }
-  }
-
-  if (recipe.sends && typeof recipe.sends === 'object') {
-    labState.sends.chorus =
-      typeof recipe.sends.chorus === 'number' ? Math.max(0, Math.min(100, Math.round(recipe.sends.chorus))) : 0;
-    labState.sends.delay =
-      typeof recipe.sends.delay === 'number' ? Math.max(0, Math.min(100, Math.round(recipe.sends.delay))) : 0;
-    labState.sends.reverb =
-      typeof recipe.sends.reverb === 'number' ? Math.max(0, Math.min(100, Math.round(recipe.sends.reverb))) : 0;
-  }
-
-  if (recipe.fx && typeof recipe.fx === 'object') {
-    const fxObj = {};
-    if (typeof recipe.fx.delayTimeMs === 'number') {
-      fxObj.delayTimeMs = Math.max(10, Math.min(2000, Math.round(recipe.fx.delayTimeMs)));
-    } else if (typeof recipe.fx.delaySync === 'string' && DELAY_SYNC_BEATS[recipe.fx.delaySync]) {
-      fxObj.delayTimeMs = Math.max(
-        10,
-        Math.min(2000, Math.round((60 / recipeBpm) * DELAY_SYNC_BEATS[recipe.fx.delaySync] * 1000)),
-      );
-    }
-    if (typeof recipe.fx.delayFeedback === 'number') fxObj.delayFeedback = recipe.fx.delayFeedback;
-    if (typeof recipe.fx.reverbSize === 'number') fxObj.reverbSize = recipe.fx.reverbSize;
-    if (typeof recipe.fx.reverbDamp === 'number') fxObj.reverbDamp = recipe.fx.reverbDamp;
-    labState.fx = Object.keys(fxObj).length > 0 ? fxObj : undefined;
-  }
-
+  applyRecipeToLabState(wasmHost, labState, recipe);
   renderLabControls();
   document.getElementById('patch-lab')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth' });
   playLabSynthesis('arp');

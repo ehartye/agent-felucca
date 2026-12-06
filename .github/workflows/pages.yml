@@ -75,9 +75,16 @@ jobs:
           version: '3.1.74'
           actions-cache-folder: 'emsdk-cache'
 
+      - name: Setup Python 3.14
+        id: py314
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
       - name: Verify Emscripten WASM rebuild and 122/122 upstream 44.1 kHz parity
         env:
           FELUCCA_BACKEND: emcc
+          FELUCCA_PYTHON: ${{ steps.py314.outputs.python-path }}
         run: npm run test:toolchain
 
       - name: Verify Docker Emscripten container WASM rebuild

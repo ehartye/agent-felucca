@@ -107,4 +107,27 @@ describe('WASM toolchain build & upstream 44.1 kHz parity', () => {
     const hostSrc = readFileSync(resolve(REPO_ROOT, 'dsp/felucca_host.c'), 'utf8');
     expect(hostSrc).toMatch(/#if\s+!defined\(__EMSCRIPTEN__\)/);
   });
+
+  it('enforces Python >= 3.14 via FELUCCA_PYTHON and configures Python 3.14 in Ubuntu CI', () => {
+    for (const badPython of [join(REPO_ROOT, 'missing-python-314-bin'), process.execPath]) {
+      const res = spawnSync(process.execPath, [BUILD_SCRIPT, '--verify-upstream'], {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+        env: { ...process.env, FELUCCA_PYTHON: badPython },
+      });
+      expect(res.status).toBe(1);
+      expect(res.stdout.trim()).toBe('');
+      const parsed = JSON.parse(res.stderr.trim()) as {
+        error: { code: string; category: string; retryable: boolean; message: string };
+      };
+      expect(parsed.error.code).toBe('E_TOOLCHAIN');
+      expect(parsed.error.category).toBe(ERROR_REGISTRY.E_TOOLCHAIN.category);
+      expect(parsed.error.message).toMatch(/3\.14/);
+    }
+
+    const pagesWorkflow = readFileSync(resolve(REPO_ROOT, '.github/workflows/pages.yml'), 'utf8');
+    expect(pagesWorkflow).toContain('actions/setup-python@v5');
+    expect(pagesWorkflow).toMatch(/python-version:\s*['"]3\.14['"]/);
+    expect(pagesWorkflow).toContain('FELUCCA_PYTHON:');
+  });
 });

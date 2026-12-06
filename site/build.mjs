@@ -65,7 +65,7 @@ const PATTERN_ENTRIES = [
   {
     id: 'silk-road-resonator',
     title: 'Silk Road Resonator',
-    description: 'Physical-modeling showcase: plucked PHYS Koto waveguide, bowed PHYS Cello with vibrato LFO, FM6 Glass Bells, and DRUM Electro percussion in hall reverb.',
+    description: 'Modal groovebox showcase: plucked PHYS Koto waveguide, warm WHEEL reed harmonium with vibrato LFO, FM6 Glass Bells, and DRUM Electro percussion in hall reverb.',
     recipeRel: 'examples/showcase/silk-road-resonator.pattern.json',
     cliCommand: 'node scripts/felucca.mjs render examples/showcase/silk-road-resonator.pattern.json --out silk-road-resonator.wav --manifest',
   },

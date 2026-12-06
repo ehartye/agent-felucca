@@ -68,16 +68,35 @@ function hasDocker() {
   return !res.error && res.status === 0;
 }
 
+const PYTHON_MIN_CHECK = 'import sys; raise SystemExit(0 if sys.version_info >= (3, 14) else 1)';
+
 function findPython() {
+  const envPy = process.env.FELUCCA_PYTHON?.trim();
+  if (envPy) {
+    const res = runCmd(envPy, ['-c', PYTHON_MIN_CHECK], { timeout: 10000 });
+    if (!res.error && res.status === 0) {
+      return { bin: envPy, prefix: [] };
+    }
+    fail(
+      'E_TOOLCHAIN',
+      `FELUCCA_PYTHON ("${envPy}") is missing or older than Python >= 3.14.`,
+      'Install Python >= 3.14 or point FELUCCA_PYTHON at a Python >= 3.14 interpreter.',
+    );
+  }
+
   const candidates = process.platform === 'win32' ? ['python', 'python3', 'py'] : ['python3', 'python'];
   for (const bin of candidates) {
-    const args = bin === 'py' ? ['-3', '--version'] : ['--version'];
-    const res = runCmd(bin, args, { timeout: 10000 });
+    const prefix = bin === 'py' ? ['-3'] : [];
+    const res = runCmd(bin, [...prefix, '-c', PYTHON_MIN_CHECK], { timeout: 10000 });
     if (!res.error && res.status === 0) {
-      return { bin, prefix: bin === 'py' ? ['-3'] : [] };
+      return { bin, prefix };
     }
   }
-  return null;
+  fail(
+    'E_TOOLCHAIN',
+    'Python >= 3.14 is required to run gen_engine_tables.py for --verify-upstream.',
+    'Install Python >= 3.14 on PATH or set FELUCCA_PYTHON.',
+  );
 }
 
 function toPosix(p) {
@@ -276,9 +295,6 @@ function runUpstreamVerify() {
   }
 
   const py = findPython();
-  if (!py) {
-    fail('E_TOOLCHAIN', 'Python is required to generate 44.1 kHz reference tables for --verify-upstream.');
-  }
 
   const tempDir = mkdtempSync(join(tmpdir(), 'felucca-upstream-'));
   try {
@@ -362,12 +378,11 @@ function runUpstreamVerify() {
       }
     }
 
-    // 4. Docker fallback (compile and run fe_host natively inside container)
+    // 4. Docker fallback (compile and run fe_host natively inside container using host-generated tables44)
     if (runOutput === null && hasDocker()) {
       const dockerScript = [
         'set -e',
-        'python3 vendor/felucca-engines/tools/gen_engine_tables.py --fs 44100 /tmp/fe_tables.h',
-        'cc -O2 -I /tmp -o /tmp/fe_host vendor/felucca-engines/tests/fe_host.c',
+        'cc -O2 -I /tables -o /tmp/fe_host vendor/felucca-engines/tests/fe_host.c',
         '/tmp/fe_host',
       ].join(' && ');
       const res = runCmd(
@@ -377,6 +392,8 @@ function runUpstreamVerify() {
           '--rm',
           '-v',
           `${REPO_ROOT}:/work:ro`,
+          '-v',
+          `${tempDir}:/tables:ro`,
           '-w',
           '/work',
           DOCKER_EMSCRIPTEN_IMAGE,
