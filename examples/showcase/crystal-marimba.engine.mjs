@@ -84,6 +84,7 @@ function createPart(sampleRate) {
   }));
 
   let ageCounter = 0;
+  let pitchBendSemis = 0;
 
   function applyDefaults() {
     p[P_ATK] = 0;
@@ -99,6 +100,7 @@ function createPart(sampleRate) {
   function reset() {
     applyDefaults();
     ageCounter = 0;
+    pitchBendSemis = 0;
     for (const v of voices) {
       v.active = false;
       v.stage = 0;
@@ -123,6 +125,11 @@ function createPart(sampleRate) {
     } else {
       p[index] = clamp(value, 0, 127);
     }
+  }
+
+  function setPitchBend(semitones) {
+    if (!Number.isFinite(semitones)) return;
+    pitchBendSemis = clamp(semitones, -127, 127);
   }
 
   function pickVoice() {
@@ -209,6 +216,7 @@ function createPart(sampleRate) {
     const cutoffHz = 500 + warmth * warmth * 9500;
     const lpAlpha = 1 - Math.exp((-TWO_PI * cutoffHz) * invSr);
     const lfoInc = TWO_PI * (4.8 + shimmer * 2.2) * invSr;
+    const pitchMul = pitchBendSemis === 0 ? 1 : Math.pow(2, pitchBendSemis / 12);
 
     for (let i = 0; i < n; i++) {
       let sumL = 0;
@@ -238,11 +246,12 @@ function createPart(sampleRate) {
           }
         }
 
-        v.ph1 += TWO_PI * v.freq * invSr;
+        const vFreq = pitchBendSemis === 0 ? v.freq : clamp(v.freq * pitchMul, 1, sr * 0.45);
+        v.ph1 += TWO_PI * vFreq * invSr;
         if (v.ph1 >= TWO_PI) v.ph1 -= TWO_PI;
-        v.ph2 += TWO_PI * v.freq * ratio2 * detuneMul * invSr;
+        v.ph2 += TWO_PI * vFreq * ratio2 * detuneMul * invSr;
         if (v.ph2 >= TWO_PI) v.ph2 -= TWO_PI;
-        v.ph3 += TWO_PI * v.freq * ratio3 * invSr;
+        v.ph3 += TWO_PI * vFreq * ratio3 * invSr;
         if (v.ph3 >= TWO_PI) v.ph3 -= TWO_PI;
         v.phLfo += lfoInc;
         if (v.phLfo >= TWO_PI) v.phLfo -= TWO_PI;
@@ -270,7 +279,7 @@ function createPart(sampleRate) {
   }
 
   reset();
-  return { reset, setParam, noteOn, noteOff, allNotesOff, render };
+  return { reset, setParam, setPitchBend, noteOn, noteOff, allNotesOff, render };
 }
 
 export const engine = {

@@ -1,10 +1,12 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   createReadStream,
+  linkSync,
   mkdirSync,
   readFileSync,
   renameSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
@@ -63,7 +65,23 @@ function resolveHomeDir(override?: string): string {
   return join(homedir(), '.agent-felucca');
 }
 
-function resolvePreviewToken(opts: PreviewServerOptions): ResolvedToken {
+function tryReadValidToken(tokenFile: string): string | null {
+  try {
+    const raw = readFileSync(tokenFile, 'utf8');
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const existing = (parsed as Record<string, unknown>).token;
+      if (typeof existing === 'string' && existing.trim().length >= 16) {
+        return existing.trim();
+      }
+    }
+  } catch {
+    // Missing or unreadable token file
+  }
+  return null;
+}
+
+export function resolvePreviewToken(opts: PreviewServerOptions): ResolvedToken {
   if (opts.noToken && opts.token !== undefined) {
     throw new FeluccaError('E_USAGE', 'Cannot specify both token and noToken.', {
       hint: 'Pass either --token <value> or --no-token, not both.',
@@ -87,22 +105,14 @@ function resolvePreviewToken(opts: PreviewServerOptions): ResolvedToken {
   const homeDir = resolveHomeDir(opts.homeDir);
   const tokenFile = join(homeDir, 'server.json');
 
-  try {
-    const raw = readFileSync(tokenFile, 'utf8');
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      const existing = (parsed as Record<string, unknown>).token;
-      if (typeof existing === 'string' && existing.trim().length >= 16) {
-        return { token: existing.trim(), tokenFile };
-      }
-    }
-  } catch {
-    // Missing or unreadable token file; generate a fresh one below.
+  const existingAtStart = tryReadValidToken(tokenFile);
+  if (existingAtStart !== null) {
+    return { token: existingAtStart, tokenFile };
   }
 
   const freshToken = randomBytes(24).toString('hex');
   mkdirSync(homeDir, { recursive: true, mode: 0o700 });
-  const tempFile = `${tokenFile}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
+  const tempFile = `${tokenFile}.${process.pid}.${randomBytes(6).toString('hex')}.tmp`;
   const payload = JSON.stringify(
     {
       token: freshToken,
@@ -111,10 +121,34 @@ function resolvePreviewToken(opts: PreviewServerOptions): ResolvedToken {
     null,
     2,
   );
-  writeFileSync(tempFile, `${payload}\n`, { encoding: 'utf8', mode: 0o600 });
-  renameSync(tempFile, tokenFile);
+  writeFileSync(tempFile, `${payload}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
 
-  return { token: freshToken, tokenFile };
+  try {
+    linkSync(tempFile, tokenFile);
+    return { token: freshToken, tokenFile };
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'EEXIST') {
+      const waitBuf = new Int32Array(new SharedArrayBuffer(4));
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const winner = tryReadValidToken(tokenFile);
+        if (winner !== null) {
+          return { token: winner, tokenFile };
+        }
+        Atomics.wait(waitBuf, 0, 0, 5);
+      }
+      // Heal pre-existing corrupt server.json if no valid token could be read
+      renameSync(tempFile, tokenFile);
+      return { token: freshToken, tokenFile };
+    }
+    throw err;
+  } finally {
+    try {
+      unlinkSync(tempFile);
+    } catch {
+      // tempFile already unlinked or renamed
+    }
+  }
 }
 
 function hashToken(value: string): Buffer {

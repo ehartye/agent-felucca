@@ -7,6 +7,7 @@
  * @subject runtime/preview/style.css
  */
 
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
@@ -772,6 +773,143 @@ describe('preview catalog and LAN HTTP server', () => {
 
       expect(caught).toBeInstanceOf(FeluccaError);
       expect((caught as FeluccaError).code).toBe('E_USAGE');
+    });
+  });
+
+  describe('v0.2 hardening regressions (F16, F17, F19)', () => {
+    it('[F16] parses WAV headers accurately past > 4 KB leading JUNK/bext chunks', () => {
+      const dir = makeTempDir('felucca-f16-junk-');
+      const sampleRate = 48000;
+      const channels = 2;
+      const frames = 2400; // 0.05s at 48 kHz
+      const dataSize = frames * channels * 4;
+      const junkSize = 8192; // 8 KiB (> 4096 byte initial buffer!)
+      const totalSize = 12 + (8 + junkSize) + 24 + (8 + dataSize);
+      const buf = Buffer.alloc(totalSize);
+
+      buf.write('RIFF', 0, 'ascii');
+      buf.writeUInt32LE(totalSize - 8, 4);
+      buf.write('WAVE', 8, 'ascii');
+
+      // 8 KiB JUNK chunk at offset 12
+      buf.write('JUNK', 12, 'ascii');
+      buf.writeUInt32LE(junkSize, 16);
+
+      // fmt chunk at offset 12 + 8 + 8192 = 8212
+      const fmtOff = 20 + junkSize;
+      buf.write('fmt ', fmtOff, 'ascii');
+      buf.writeUInt32LE(16, fmtOff + 4);
+      buf.writeUInt16LE(3, fmtOff + 8); // IEEE float32
+      buf.writeUInt16LE(channels, fmtOff + 10);
+      buf.writeUInt32LE(sampleRate, fmtOff + 12);
+      buf.writeUInt32LE(sampleRate * channels * 4, fmtOff + 16);
+      buf.writeUInt16LE(channels * 4, fmtOff + 20);
+      buf.writeUInt16LE(32, fmtOff + 22);
+
+      // data chunk at offset fmtOff + 24
+      const dataOff = fmtOff + 24;
+      buf.write('data', dataOff, 'ascii');
+      buf.writeUInt32LE(dataSize, dataOff + 4);
+
+      const wavPath = join(dir, 'broadcast-junk.wav');
+      writeFileSync(wavPath, buf);
+
+      const catalog = buildPreviewCatalog([wavPath]);
+      expect(catalog.tracks).toHaveLength(1);
+      const meta = catalog.tracks[0].publicTrack.meta;
+      expect(meta?.sampleRate).toBe(48000);
+      expect(meta?.channels).toBe(2);
+      expect(meta?.format).toBe('float32');
+      expect(meta?.durationSec).toBeCloseTo(0.05, 4);
+    });
+
+    it('[F17] atomically converges on a single server.json token across concurrent cold-start processes', async () => {
+      const dir = makeTempDir('felucca-f17-wav-');
+      const homeDir = makeTempDir('felucca-f17-home-');
+      const wavPath = join(dir, 'cold.wav');
+      writeFileSync(wavPath, makeTestWav());
+
+      const serverModuleUrl = new URL('../../src/preview/server.ts', import.meta.url).href;
+      const workerCode = [
+        `const { startPreviewServer } = await import(${JSON.stringify(serverModuleUrl)});`,
+        `const srv = await startPreviewServer({ targets: [${JSON.stringify(wavPath)}], host: '127.0.0.1', port: 0, homeDir: ${JSON.stringify(homeDir)} });`,
+        `process.stdout.write(srv.token + '\\n');`,
+        `await srv.close();`,
+      ].join(' ');
+
+      const spawnColdWorker = (): Promise<string> =>
+        new Promise((resolveToken, rejectToken) => {
+          const child = spawn(process.execPath, ['--input-type=module', '-e', workerCode], {
+            stdio: ['ignore', 'pipe', 'pipe'],
+            windowsHide: true,
+          });
+          let out = '';
+          let err = '';
+          child.stdout.setEncoding('utf8');
+          child.stderr.setEncoding('utf8');
+          child.stdout.on('data', (chunk: string) => {
+            out += chunk;
+          });
+          child.stderr.on('data', (chunk: string) => {
+            err += chunk;
+          });
+          child.on('exit', (code) => {
+            if (code !== 0) {
+              rejectToken(new Error(`Cold worker exited ${String(code)}: ${err}`));
+            } else {
+              resolveToken(out.trim());
+            }
+          });
+        });
+
+      const tokens = await Promise.all([
+        spawnColdWorker(),
+        spawnColdWorker(),
+        spawnColdWorker(),
+        spawnColdWorker(),
+      ]);
+
+      expect(tokens[0].length).toBeGreaterThanOrEqual(32);
+      expect(new Set(tokens).size).toBe(1);
+
+      const saved = JSON.parse(readFileSync(join(homeDir, 'server.json'), 'utf8')) as {
+        token: string;
+      };
+      expect(saved.token).toBe(tokens[0]);
+    });
+
+    it('[F19] scrubs inline Windows and POSIX user-home paths embedded mid-sentence inside sidecar strings', () => {
+      const dir = makeTempDir('felucca-f19-scrub-');
+      const wavPath = join(dir, 'inline-leak.wav');
+      writeFileSync(wavPath, makeTestWav());
+
+      const winInline = ['C:', 'Users', 'alice', 'music', 'lead.patch.json'].join('\\');
+      const macInline = ['', 'Users', 'alice', 'music', 'lead.patch.json'].join('/');
+      const linuxInline = ['', 'home', 'alice', 'music', 'lead.patch.json'].join('/');
+
+      writeFileSync(
+        `${wavPath}.json`,
+        JSON.stringify({
+          name: 'Clean Synth Lead',
+          notes: `Rendered from ${winInline} with 3/16 dotted delay at 120 BPM`,
+          comments: [
+            `macOS source (${macInline}) verified`,
+            `Linux build ${linuxInline}, 1/4 LFO sync ok`,
+          ],
+        }),
+      );
+
+      const catalog = buildPreviewCatalog([wavPath]);
+      const publicJson = JSON.stringify(catalog.publicTracks);
+
+      expect(publicJson).not.toContain('alice');
+      expect(publicJson).not.toContain(winInline);
+      expect(publicJson).not.toContain(macInline);
+      expect(publicJson).not.toContain(linuxInline);
+      expect(publicJson).toContain('<redacted-path>');
+      // Musical fractions and surrounding prose remain intact
+      expect(publicJson).toContain('3/16 dotted delay');
+      expect(publicJson).toContain('1/4 LFO sync ok');
     });
   });
 });

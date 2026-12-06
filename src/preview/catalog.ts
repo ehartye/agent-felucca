@@ -1,4 +1,4 @@
-import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { FeluccaError } from '../errors.ts';
 
@@ -85,6 +85,23 @@ const PATH_KEY_DENYLIST = new Set([
 
 const MAX_SIDECAR_BYTES = 1024 * 1024; // 1 MiB safety cap
 const MAX_SANITIZE_DEPTH = 12;
+const MAX_WAV_HEADER_SCAN_BYTES = 4 * 1024 * 1024; // 4 MiB chunk-walk cap
+const MAX_WAV_CHUNKS = 64;
+const REDACTED_PATH_TOKEN = '<redacted-path>';
+
+const INLINE_FILE_URI_RE = /file:\/\/[^\s"',;<>()[\]{}]+/gi;
+const INLINE_WIN_DRIVE_RE = /(?<![A-Za-z0-9])[A-Za-z]:(?:[\\/][^\s"',;<>()[\]{}]+)+/g;
+const INLINE_UNC_PATH_RE = /\\\\[A-Za-z0-9._-]+(?:\\[^\s"',;<>()[\]{}]+)+/g;
+const INLINE_POSIX_HOST_PATH_RE =
+  /(?<![A-Za-z0-9._-])\/(?:[Uu]sers|[Hh]ome|[Tt]mp|[Vv]ar|[Ee]tc|[Oo]pt|[Mm]nt|[Vv]olumes|[Pp]rivate|[Rr]oot|[A-Za-z]\/[Uu]sers)(?:\/[^\s"',;<>()[\]{}]+)+/g;
+
+function redactInlinePaths(value: string): string {
+  return value
+    .replace(INLINE_FILE_URI_RE, REDACTED_PATH_TOKEN)
+    .replace(INLINE_WIN_DRIVE_RE, REDACTED_PATH_TOKEN)
+    .replace(INLINE_UNC_PATH_RE, REDACTED_PATH_TOKEN)
+    .replace(INLINE_POSIX_HOST_PATH_RE, REDACTED_PATH_TOKEN);
+}
 
 function isAbsolutePathString(value: string): boolean {
   const trimmed = value.trim();
@@ -111,7 +128,7 @@ function sanitizeJsonValue(value: unknown, depth: number): unknown {
     return Number.isFinite(value) ? value : undefined;
   }
   if (typeof value === 'string') {
-    return isAbsolutePathString(value) ? undefined : value;
+    return isAbsolutePathString(value) ? undefined : redactInlinePaths(value);
   }
   if (Array.isArray(value)) {
     const out: unknown[] = [];
@@ -143,16 +160,36 @@ function readWavHeader(filePath: string): WavHeaderInfo | undefined {
   let fd: number | undefined;
   try {
     fd = openSync(filePath, 'r');
-    const buf = Buffer.alloc(4096);
-    const bytesRead = readSync(fd, buf, 0, buf.length, 0);
-    if (bytesRead < 44) {
-      return undefined;
-    }
-    if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') {
+    const fileSize = fstatSync(fd).size;
+    if (fileSize < 44) {
       return undefined;
     }
 
+    const initBuf = Buffer.alloc(Math.min(4096, fileSize));
+    const initBytes = readSync(fd, initBuf, 0, initBuf.length, 0);
+    if (initBytes < 44) {
+      return undefined;
+    }
+    if (initBuf.toString('ascii', 0, 4) !== 'RIFF' || initBuf.toString('ascii', 8, 12) !== 'WAVE') {
+      return undefined;
+    }
+
+    const readBytesAt = (pos: number, len: number, scratch: Buffer): boolean => {
+      if (pos < 0 || pos + len > fileSize) {
+        return false;
+      }
+      if (pos + len <= initBytes) {
+        initBuf.copy(scratch, 0, pos, pos + len);
+        return true;
+      }
+      return readSync(fd!, scratch, 0, len, pos) === len;
+    };
+
+    const chunkHdr = Buffer.alloc(8);
+    const fmtBuf = Buffer.alloc(16);
+
     let offset = 12;
+    let chunksScanned = 0;
     let audioFormat: number | undefined;
     let channels: number | undefined;
     let sampleRate: number | undefined;
@@ -160,28 +197,39 @@ function readWavHeader(filePath: string): WavHeaderInfo | undefined {
     let bitsPerSample: number | undefined;
     let dataSize: number | undefined;
 
-    while (offset + 8 <= bytesRead) {
-      const chunkId = buf.toString('ascii', offset, offset + 4);
-      const chunkSize = buf.readUInt32LE(offset + 4);
+    while (
+      chunksScanned < MAX_WAV_CHUNKS &&
+      offset + 8 <= fileSize &&
+      offset <= MAX_WAV_HEADER_SCAN_BYTES
+    ) {
+      if (!readBytesAt(offset, 8, chunkHdr)) {
+        break;
+      }
+      const chunkId = chunkHdr.toString('ascii', 0, 4);
+      const chunkSize = chunkHdr.readUInt32LE(4);
       const bodyStart = offset + 8;
 
-      if (chunkId === 'fmt ' && bodyStart + 16 <= bytesRead) {
-        audioFormat = buf.readUInt16LE(bodyStart);
-        channels = buf.readUInt16LE(bodyStart + 2);
-        sampleRate = buf.readUInt32LE(bodyStart + 4);
-        byteRate = buf.readUInt32LE(bodyStart + 8);
-        bitsPerSample = buf.readUInt16LE(bodyStart + 14);
+      if (chunkId === 'fmt ' && chunkSize >= 16 && readBytesAt(bodyStart, 16, fmtBuf)) {
+        audioFormat = fmtBuf.readUInt16LE(0);
+        channels = fmtBuf.readUInt16LE(2);
+        sampleRate = fmtBuf.readUInt32LE(4);
+        byteRate = fmtBuf.readUInt32LE(8);
+        bitsPerSample = fmtBuf.readUInt16LE(14);
       } else if (chunkId === 'data') {
         dataSize = chunkSize;
+      }
+
+      if (audioFormat !== undefined && dataSize !== undefined) {
         break;
       }
 
       // RIFF chunks are word-aligned
       const advance = 8 + chunkSize + (chunkSize % 2);
-      if (advance <= 0) {
+      if (!Number.isSafeInteger(advance) || advance < 8) {
         break;
       }
       offset += advance;
+      chunksScanned++;
     }
 
     if (

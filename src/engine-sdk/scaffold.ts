@@ -19,6 +19,9 @@ export const RESERVED_BUILTIN_ENGINE_IDS: ReadonlySet<string> = new Set([
   'trio',
   'wheel',
   'noise',
+  'fm6',
+  'phys',
+  'drum',
 ]);
 
 export interface ScaffoldJsEngineOptions {
@@ -73,7 +76,7 @@ export function scaffoldJsEngine(
         {
           pointer: '/slug',
           received: slug,
-          hint: 'Choose a distinct custom engine slug that does not collide with built-in engines (analog, phase, lofi, trio, wheel, noise).',
+          hint: 'Choose a distinct custom engine slug that does not collide with built-in engines (analog, phase, lofi, trio, wheel, noise, fm6, phys, drum).',
         },
       );
     }

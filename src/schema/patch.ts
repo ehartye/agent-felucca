@@ -6,15 +6,24 @@ import { parsePatternDocument, type ValidatedPattern } from './pattern.ts';
 import {
   ampSchema,
   filterTypeSchema,
+  fxSchema,
+  lfoSchema,
   noteInputSchema,
   paramsRecordSchema,
   parseNoteValue,
+  resolveFxConfig,
+  resolveSendsConfig,
+  sendsSchema,
   VALIDATED_DOC_BRAND,
+  validateAndResolveLfo,
   validateAndResolveParams,
   zodErrorToFeluccaError,
   type AmpConfig,
   type FilterType,
   type ResolvedParam,
+  type ValidatedFx,
+  type ValidatedLfo,
+  type ValidatedSends,
 } from './shared.ts';
 
 export {
@@ -23,21 +32,45 @@ export {
   createFilterTypeSchema,
   createNoteInputSchema,
   createParamsRecordSchema,
+  DELAY_SYNC_BEATS,
+  delaySyncSchema,
+  DRUM_NOTE_ALIASES,
   escapeJsonPointerSegment,
   FILTER_TYPE_INDEX,
   filterTypeSchema,
   formatJsonPointer,
+  fxSchema,
+  INTEGER_PARAM_FORMATS,
+  LFO_SYNC_DIVISORS,
+  lfoSchema,
+  lfoSyncSchema,
+  lfoWaveSchema,
   lookupPath,
   noteInputSchema,
   paramsRecordSchema,
   paramValueSchema,
+  parseNoteInput,
   parseNoteValue,
+  resolveFxConfig,
+  resolveSendsConfig,
+  sendsSchema,
   VALIDATED_DOC_BRAND,
+  validateAndResolveLfo,
   validateAndResolveParams,
   zodErrorToFeluccaError,
   type AmpConfig,
+  type DelaySyncDivision,
   type FilterType,
+  type FxConfig,
+  type LfoConfig,
+  type LfoSyncDivision,
+  type LfoWave,
+  type ResolvedLfoDestination,
   type ResolvedParam,
+  type SendsConfig,
+  type ValidatedFx,
+  type ValidatedLfo,
+  type ValidatedSends,
 } from './shared.ts';
 
 export const patchPreviewSchema = z.strictObject({
@@ -58,6 +91,9 @@ export const patchSchema = z.strictObject({
   mono: z.boolean().optional(),
   gainDb: z.number().finite().min(-60).max(12).optional(),
   pan: z.number().finite().min(-1).max(1).optional(),
+  lfo: lfoSchema.optional(),
+  sends: sendsSchema.optional(),
+  fx: fxSchema.optional(),
   preview: patchPreviewSchema.optional(),
 });
 
@@ -86,6 +122,9 @@ export interface ValidatedPatch {
   readonly mono?: boolean;
   readonly gainDb: number;
   readonly pan: number;
+  readonly lfo?: ValidatedLfo;
+  readonly sends?: ValidatedSends;
+  readonly fx?: ValidatedFx;
   readonly preview?: ValidatedPatchPreview;
 }
 
@@ -110,6 +149,18 @@ export function parsePatchDocument(input: unknown, registry: EngineRegistry): Va
       }
     : undefined;
 
+  const effectiveBpm = preview?.bpm ?? 120;
+  const lfo = validateAndResolveLfo(
+    engineMeta,
+    dynamicParamDescs,
+    data.lfo,
+    effectiveBpm,
+    registry,
+    '/lfo',
+  );
+  const sends = resolveSendsConfig(data.sends);
+  const fx = resolveFxConfig(data.fx, effectiveBpm, '/fx');
+
   return {
     [VALIDATED_DOC_BRAND]: true,
     schema: 'felucca/patch@1',
@@ -127,6 +178,9 @@ export function parsePatchDocument(input: unknown, registry: EngineRegistry): Va
     mono: data.mono,
     gainDb: data.gainDb ?? 0,
     pan: data.pan ?? 0,
+    ...(lfo !== undefined ? { lfo } : {}),
+    ...(sends !== undefined ? { sends } : {}),
+    ...(fx !== undefined ? { fx } : {}),
     preview,
   };
 }

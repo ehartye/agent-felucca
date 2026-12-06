@@ -1,13 +1,16 @@
 /** @lane merge */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadJsEngine, loadJsEnginesFromDir, validateJsEngine } from '../../src/engine-sdk/loader.ts';
 import { RESERVED_BUILTIN_ENGINE_IDS, scaffoldJsEngine } from '../../src/engine-sdk/scaffold.ts';
 import { MAX_PEAK_DB, verifyJsEngine } from '../../src/engine-sdk/verify.ts';
 import { FeluccaError } from '../../src/errors.ts';
 import { WasmSynthHost } from '../../src/wasm/host.ts';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 const tempDirs: string[] = [];
 
@@ -106,14 +109,17 @@ describe('scaffoldJsEngine', () => {
     const dir = makeTempDir();
     expect(Array.from(RESERVED_BUILTIN_ENGINE_IDS).sort()).toEqual([
       'analog',
+      'drum',
+      'fm6',
       'lofi',
       'noise',
       'phase',
+      'phys',
       'trio',
       'wheel',
     ]);
 
-    for (const slug of ['analog', 'noise', 'PHASE', 'ANALOG']) {
+    for (const slug of ['analog', 'noise', 'PHASE', 'ANALOG', 'fm6', 'phys', 'DRUM']) {
       const err = await expectFeluccaError(() => scaffoldJsEngine(slug, dir), ['E_CONFLICT']);
       expect(err.pointer).toBe('/slug');
       expect(err.message.toLowerCase()).toContain(slug.toLowerCase());
@@ -330,16 +336,87 @@ export const engine = {
     expect(errMissingRender.pointer).toContain('render');
   });
 
-  it('reloads updated engine modules written to the same file path', async () => {
+  it('[F14] reuses cached ESM module via content SHA-256 when unmodified and reloads when content changes', async () => {
     const dir = makeTempDir();
     const { enginePath } = scaffoldJsEngine('reload-me', dir);
     const first = await loadJsEngine(enginePath);
     expect(first.name).toBe('RELOAD-ME');
 
+    // Bump mtime without changing content -> SHA-256 query key stays identical, reusing ESM module
+    const future = new Date(Date.now() + 60_000);
+    utimesSync(enginePath, future, future);
+    const sameContent = await loadJsEngine(enginePath);
+    expect(sameContent.createPart).toBe(first.createPart);
+
     const updated = readFileSync(enginePath, 'utf8').replace("'RELOAD-ME'", "'RELOAD-V2'");
     writeFileSync(enginePath, updated, 'utf8');
     const second = await loadJsEngine(enginePath);
     expect(second.name).toBe('RELOAD-V2');
+    expect(second.createPart).not.toBe(first.createPart);
+  });
+
+  it('validates optional part.setPitchBend as a function and supports pitch bend in template and showcase engines', async () => {
+    const badPitchBendErr = await expectFeluccaError(
+      () =>
+        validateJsEngine({
+          id: 'bad-bend',
+          name: 'BAD-BEND',
+          params: [],
+          presets: [],
+          createPart() {
+            return {
+              reset() {},
+              setParam() {},
+              setPitchBend: 'not-a-function',
+              noteOn() {},
+              noteOff() {},
+              allNotesOff() {},
+              render() {},
+            };
+          },
+        }),
+      ['E_SCHEMA'],
+    );
+    expect(badPitchBendErr.pointer).toBe('/createPart/setPitchBend');
+
+    const dir = makeTempDir();
+    const { enginePath } = scaffoldJsEngine('bend-bell', dir);
+    const templateEngine = await loadJsEngine(enginePath);
+    const marimbaEngine = await loadJsEngine(
+      resolve(REPO_ROOT, 'examples/showcase/crystal-marimba.engine.mjs'),
+    );
+
+    for (const eng of [templateEngine, marimbaEngine]) {
+      const partA = eng.createPart(48000);
+      const partB = eng.createPart(48000);
+      expect(typeof partA.setPitchBend).toBe('function');
+
+      partA.reset();
+      partB.reset();
+      partB.setPitchBend!(7);
+      partA.noteOn(60, 100);
+      partB.noteOn(60, 100);
+      const aL = new Float32Array(512);
+      const aR = new Float32Array(512);
+      const bL = new Float32Array(512);
+      const bR = new Float32Array(512);
+      partA.render(aL, aR, 512);
+      partB.render(bL, bR, 512);
+      expect(Array.from(bL)).not.toEqual(Array.from(aL));
+
+      // reset() must restore pitchBend back to 0 semitones
+      partB.reset();
+      partA.reset();
+      partA.noteOn(60, 100);
+      partB.noteOn(60, 100);
+      aL.fill(0);
+      aR.fill(0);
+      bL.fill(0);
+      bR.fill(0);
+      partA.render(aL, aR, 512);
+      partB.render(bL, bR, 512);
+      expect(Array.from(bL)).toEqual(Array.from(aL));
+    }
   });
 
   it('rejects reserved built-in WASM engine IDs in loadJsEngine and validateJsEngine with E_CONFLICT', async () => {
@@ -517,16 +594,17 @@ describe('verifyJsEngine', () => {
   ],
   createPart(sampleRate) {
     let phase = 0;
+    let freq = 261.625565;
     let active = false;
     return {
-      reset() { phase = 0; active = false; },
+      reset() { phase = 0; freq = 261.625565; active = false; },
       setParam() {},
-      noteOn() { active = true; },
+      noteOn(note) { freq = 440 * Math.pow(2, (note - 69) / 12); active = true; },
       noteOff() { active = false; },
       allNotesOff() { active = false; },
       render(outL, outR, n) {
         if (!active) return;
-        const inc = (2 * Math.PI * 261.625565) / sampleRate;
+        const inc = (2 * Math.PI * freq) / sampleRate;
         for (let i = 0; i < n; i++) {
           // Amplitude 10.0 -> 2.5 after PART_HEADROOM (0.25), driving hard into soft-clipper saturation
           const s = Math.sin(phase) * 10.0;
@@ -803,5 +881,174 @@ export default {
     const err = await expectFeluccaError(() => verifyJsEngine(filePath), ['E_DSP_VERIFY']);
     expect(err.message).toContain('BROKEN MUTE');
     expect(err.message).toMatch(/rms|silent/i);
+  });
+
+  it('passes extended F15 verification cleanly on examples/showcase/crystal-marimba.engine.mjs', async () => {
+    const report = await verifyJsEngine(
+      resolve(REPO_ROOT, 'examples/showcase/crystal-marimba.engine.mjs'),
+    );
+    expect(report.ok).toBe(true);
+    expect(report.id).toBe('crystal-marimba');
+    expect(report.cases.every((c) => c.passed)).toBe(true);
+  });
+
+  it('[F15] fails with E_DSP_VERIFY on "=" buffer overwrite, past-n canary write, stuck allNotesOff, or broken polyphony/voice-stealing', async () => {
+    const dir = makeTempDir();
+
+    // 1. Overwrites outL/outR with "=" instead of "+=" accumulation
+    const overwritePath = writeEngineModule(
+      dir,
+      'overwrite.engine.mjs',
+      `export default {
+  id: 'overwrite-synth',
+  name: 'OVERWRITE',
+  params: [{ index: 7, label: 'LVL', fmt: 'pct', min: 0, max: 100, def: 80 }],
+  presets: [],
+  createPart(sampleRate) {
+    let phase = 0;
+    let freq = 261.63;
+    let active = false;
+    return {
+      reset() { phase = 0; active = false; },
+      setParam() {},
+      noteOn(note) { freq = 440 * Math.pow(2, (note - 69) / 12); active = true; },
+      noteOff() { active = false; },
+      allNotesOff() { active = false; },
+      render(outL, outR, n) {
+        if (!active) {
+          for (let i = 0; i < n; i++) { outL[i] = 0; outR[i] = 0; }
+          return;
+        }
+        const inc = (2 * Math.PI * freq) / sampleRate;
+        for (let i = 0; i < n; i++) {
+          const s = Math.sin(phase) * 0.5;
+          phase += inc;
+          outL[i] = s;
+          outR[i] = s;
+        }
+      },
+    };
+  },
+};`,
+    );
+    const errOverwrite = await expectFeluccaError(() => verifyJsEngine(overwritePath), ['E_DSP_VERIFY']);
+    expect(errOverwrite.message).toMatch(/accumulat|overwrite/i);
+
+    // 2. Writes past n into trailing buffer indices (outL.length instead of n)
+    const canaryPath = writeEngineModule(
+      dir,
+      'canary-breaker.engine.mjs',
+      `export default {
+  id: 'canary-breaker',
+  name: 'CANARY-BREAKER',
+  params: [{ index: 7, label: 'LVL', fmt: 'pct', min: 0, max: 100, def: 80 }],
+  presets: [],
+  createPart(sampleRate) {
+    let phase = 0;
+    let freq = 261.63;
+    let active = false;
+    return {
+      reset() { phase = 0; active = false; },
+      setParam() {},
+      noteOn(note) { freq = 440 * Math.pow(2, (note - 69) / 12); active = true; },
+      noteOff() { active = false; },
+      allNotesOff() { active = false; },
+      render(outL, outR) {
+        if (!active) return;
+        const inc = (2 * Math.PI * freq) / sampleRate;
+        for (let i = 0; i < outL.length; i++) {
+          const s = Math.sin(phase) * 0.5;
+          phase += inc;
+          outL[i] += s;
+          outR[i] += s;
+        }
+      },
+    };
+  },
+};`,
+    );
+    const errCanary = await expectFeluccaError(() => verifyJsEngine(canaryPath), ['E_DSP_VERIFY']);
+    expect(errCanary.message).toMatch(/bound|canary/i);
+
+    // 3. Stuck voice ignoring allNotesOff() past 2.5s decay window
+    const stuckPath = writeEngineModule(
+      dir,
+      'stuck-notes.engine.mjs',
+      `export default {
+  id: 'stuck-notes',
+  name: 'STUCK-NOTES',
+  params: [{ index: 7, label: 'LVL', fmt: 'pct', min: 0, max: 100, def: 80 }],
+  presets: [],
+  createPart(sampleRate) {
+    let phase = 0;
+    let freq = 261.63;
+    let active = false;
+    return {
+      reset() { phase = 0; active = false; },
+      setParam() {},
+      noteOn(note) { freq = 440 * Math.pow(2, (note - 69) / 12); active = true; },
+      noteOff() { active = false; },
+      allNotesOff() { /* buggy no-op! */ },
+      render(outL, outR, n) {
+        if (!active) return;
+        const inc = (2 * Math.PI * freq) / sampleRate;
+        for (let i = 0; i < n; i++) {
+          const s = Math.sin(phase) * 0.5;
+          phase += inc;
+          outL[i] += s;
+          outR[i] += s;
+        }
+      },
+    };
+  },
+};`,
+    );
+    const errStuck = await expectFeluccaError(() => verifyJsEngine(stuckPath), ['E_DSP_VERIFY']);
+    expect(errStuck.message).toMatch(/allNotesOff|silence|decay/i);
+
+    // 4. Voice-table overflow crash/NaN when >8 voices trigger voice stealing
+    const stealCrashPath = writeEngineModule(
+      dir,
+      'steal-crash.engine.mjs',
+      `export default {
+  id: 'steal-crash',
+  name: 'STEAL-CRASH',
+  params: [{ index: 7, label: 'LVL', fmt: 'pct', min: 0, max: 100, def: 80 }],
+  presets: [],
+  createPart(sampleRate) {
+    const voices = Array.from({ length: 8 }, () => ({ active: false, phase: 0, freq: 261.63 }));
+    let count = 0;
+    return {
+      reset() {
+        count = 0;
+        for (const v of voices) { v.active = false; v.phase = 0; }
+      },
+      setParam() {},
+      noteOn(note) {
+        // Bug: unbounded index past 8 crashes on 9th note!
+        const v = voices[count++];
+        v.active = true;
+        v.freq = 440 * Math.pow(2, (note - 69) / 12);
+      },
+      noteOff() { for (const v of voices) v.active = false; },
+      allNotesOff() { for (const v of voices) v.active = false; },
+      render(outL, outR, n) {
+        for (const v of voices) {
+          if (!v.active) continue;
+          const inc = (2 * Math.PI * v.freq) / sampleRate;
+          for (let i = 0; i < n; i++) {
+            const s = Math.sin(v.phase) * 0.3;
+            v.phase += inc;
+            outL[i] += s;
+            outR[i] += s;
+          }
+        }
+      },
+    };
+  },
+};`,
+    );
+    const errSteal = await expectFeluccaError(() => verifyJsEngine(stealCrashPath), ['E_DSP_VERIFY']);
+    expect(errSteal.message).toMatch(/polyphon|steal/i);
   });
 });

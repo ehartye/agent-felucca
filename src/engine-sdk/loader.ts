@@ -1,4 +1,5 @@
-import { readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
@@ -41,8 +42,6 @@ const REQUIRED_PART_METHODS = [
 
 const ENGINE_MODULE_FILE_RE = /\.(?:mjs|js|mts|ts)$/i;
 const PROBE_SAMPLE_RATE = 48000;
-
-let importNonce = 0;
 
 const paramDescSchema = z.object({
   index: z.number().int().min(0),
@@ -126,6 +125,18 @@ function assertPartContract(
       );
     }
   }
+
+  if (record.setPitchBend !== undefined && typeof record.setPitchBend !== 'function') {
+    throw new FeluccaError(
+      'E_SCHEMA',
+      `Custom engine "${engineId}"${describeSource(sourceLabel)} optional part.setPitchBend must be a function when defined.`,
+      {
+        pointer: '/createPart/setPitchBend',
+        received: typeof record.setPitchBend,
+        hint: 'Implement setPitchBend(semitones) as a function or omit it.',
+      },
+    );
+  }
 }
 
 export function validateJsEngine(candidate: unknown, sourceLabel?: string): FeluccaJsEngine {
@@ -150,7 +161,7 @@ export function validateJsEngine(candidate: unknown, sourceLabel?: string): Felu
         {
           pointer: '/id',
           received: rawRecord.id,
-          hint: 'Choose a distinct custom engine id that does not collide with built-in engines (analog, phase, lofi, trio, wheel, noise).',
+          hint: 'Choose a distinct custom engine id that does not collide with built-in engines (analog, phase, lofi, trio, wheel, noise, fm6, phys, drum).',
         },
       );
     }
@@ -181,7 +192,7 @@ export function validateJsEngine(candidate: unknown, sourceLabel?: string): Felu
       {
         pointer: '/name',
         received: name,
-        hint: 'Choose a distinct custom engine name that does not collide with built-in engines (analog, phase, lofi, trio, wheel, noise).',
+        hint: 'Choose a distinct custom engine name that does not collide with built-in engines (analog, phase, lofi, trio, wheel, noise, fm6, phys, drum).',
       },
     );
   }
@@ -383,7 +394,18 @@ export async function loadJsEngine(filePath: string): Promise<FeluccaJsEngine> {
     });
   }
 
-  const moduleUrl = `${pathToFileURL(absPath).href}?v=${Math.trunc(stats.mtimeMs)}-${++importNonce}`;
+  let contentHash: string;
+  try {
+    const sourceBytes = readFileSync(absPath);
+    contentHash = createHash('sha256').update(sourceBytes).digest('hex');
+  } catch (err) {
+    throw new FeluccaError('E_NOT_FOUND', `Failed to read custom engine file: ${filePath}`, {
+      received: filePath,
+      cause: err,
+    });
+  }
+
+  const moduleUrl = `${pathToFileURL(absPath).href}?sha256=${contentHash}`;
   let mod: Record<string, unknown>;
   try {
     mod = (await import(moduleUrl)) as Record<string, unknown>;

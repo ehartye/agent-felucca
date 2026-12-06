@@ -69,6 +69,7 @@ export interface EngineMeta {
 export interface JsEnginePart {
   reset(): void;
   setParam(index: number, value: number): void;
+  setPitchBend?(semitones: number): void;
   noteOn(note: number, vel: number): void;
   noteOff(note: number): void;
   allNotesOff(): void;
