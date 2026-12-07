@@ -18,7 +18,7 @@ describe('release consistency', () => {
     const marketplace = readJson('.claude-plugin/marketplace.json');
 
     expect(pkg.name).toBe('agent-felucca');
-    expect(pkg.version).toBe('0.2.0');
+    expect(pkg.version).toBe('0.2.1');
     expect(pkg.license).toBe('MIT');
     expect(typeof pkg.description).toBe('string');
     expect((pkg.description as string).trim().length).toBeGreaterThan(20);

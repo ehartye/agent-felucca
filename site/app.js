@@ -68,6 +68,8 @@ const spotlightGrid = document.getElementById('spotlight-grid');
 let audioCtx = null;
 let masterGain = null;
 let analyser = null;
+/** @type {{ setAudioNode?: (ctx: AudioContext, node: AudioNode) => void } | null} */
+let vizardStage = null;
 let activeBufferSource = null;
 let activeAudioEl = null;
 let activeTrackCard = null;
@@ -123,6 +125,9 @@ function ensureAudioGraph() {
     analyser.smoothingTimeConstant = 0.78;
     masterGain.connect(analyser);
     analyser.connect(audioCtx.destination);
+    if (vizardStage && typeof vizardStage.setAudioNode === 'function') {
+      vizardStage.setAudioNode(audioCtx, masterGain);
+    }
   }
   if (audioCtx.state === 'suspended') {
     audioCtx.resume().catch(() => {});
@@ -1202,3 +1207,26 @@ masterVolumeEl?.addEventListener('input', () => {
 
 drawScopeFrame();
 void Promise.all([initPatchLab(), initShowcaseCatalog()]);
+
+async function initVizardEmbedDock() {
+  const mount = document.getElementById('vizard-stage-mount');
+  if (!mount) return;
+  const params = new URLSearchParams(window.location.search);
+  const embedUrl =
+    params.get('vizardEmbed') || 'https://ehartye.github.io/agent-vizard/embed/vizard-stage.js';
+  try {
+    const mod = await import(/* @vite-ignore */ embedUrl);
+    if (mod && typeof mod.mountVizardStage === 'function') {
+      vizardStage = mod.mountVizardStage(mount, {
+        audioContext: audioCtx,
+        sourceNode: masterGain,
+        initialSceneId: 6,
+        initialPaletteId: 20,
+      });
+    }
+  } catch {
+    const dock = document.getElementById('vizard-dock');
+    if (dock) dock.hidden = true;
+  }
+}
+void initVizardEmbedDock();

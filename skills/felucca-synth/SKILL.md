@@ -57,3 +57,7 @@ If the launcher reports a missing or drifted runtime, run the `felucca-setup` sk
 ## Done bar
 
 `felucca check` and `felucca render --manifest` exit `0` with `nonSilent: true`, `clippedSamples: 0`, `sampleRate: 48000`, and valid `.wav` + `.wav.json` files on disk.
+
+## Music Video & FM-1 Visual Handoff (`agent-vizard`)
+
+Rendered 48 kHz `.wav` + `.wav.json` outputs hand off directly to `agent-vizard` (`vizard init video.vizard.json --wav track.wav --felucca-meta track.wav.json` -> `vizard render`) for 60 fps audio-reactive `.mp4` / `.gif` visuals across 9 VizardFM engines and custom GLSL shaders.
