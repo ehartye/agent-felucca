@@ -103,8 +103,19 @@
 
       <div id="global-status" class="status-banner" role="alert" hidden></div>
 
-      <!-- SECTION 1: LIVE BROWSER WASM PATCH LAB -->
-      <section id="vizard-dock" class="panel-section" aria-label="FM-1 visual screen powered by agent-vizard">
+      <!-- SECTION 0: LIVE 240x240 FM-1 VISUAL SYNTH (AGENT-VIZARD) -->
+      <section id="vizard-dock" class="panel-section" aria-labelledby="vizard-dock-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">LIVE AUDIO-REACTIVE VISUAL SYNTH · POWERED BY <code>agent-vizard</code></p>
+            <h2 id="vizard-dock-heading" class="section-title">240&times;240 FM-1 Visual Screen</h2>
+          </div>
+          <p class="section-note">
+            Every note played in the Patch Lab and every 4-track pattern below drives
+            <code>agent-vizard</code>&rsquo;s 9 retro visual engines live.
+            <a href="https://ehartye.github.io/agent-vizard/" rel="noopener noreferrer" target="_blank">Open Broadcast Playground &amp; Agent Sprites Stage &nearr;</a>
+          </p>
+        </div>
         <div id="vizard-stage-mount"></div>
       </section>
 
@@ -269,9 +280,36 @@ beeps look quartet.wav</code></pre>
         </div>
       </section>
 
+      <!-- SECTION 5: COMPANION CREATIVE TOOLKIT -->
+      <section id="companions" class="panel-section" aria-labelledby="companions-heading">
+        <div class="section-head">
+          <div>
+            <p class="eyebrow">COMPANION CREATIVE STACK</p>
+            <h2 id="companions-heading" class="section-title">Pair Synth Audio with Pixel Worlds &amp; Live Visuals</h2>
+          </div>
+          <p class="section-note">
+            <code>agent-felucca</code> renders canonical 48 kHz WAVs designed to plug straight into
+            its sibling visual and pixel-art workshops.
+          </p>
+        </div>
+
+        <div class="command-grid">
+          <article class="cmd-card">
+            <h3>Visualization &amp; MP4 Music Videos &mdash; <code>agent-vizard</code></h3>
+            <p>Drive 9 retro VizardFM engines, an audio-reactive <code>agent-sprites</code> pixel stage, custom GLSL shaders, and 60 fps MP4/GIF exports from any <code>felucca render</code> WAV.</p>
+            <p><a class="hw-btn hw-btn-sm hw-btn-primary" href="https://ehartye.github.io/agent-vizard/" target="_blank" rel="noopener noreferrer">Open Broadcast Playground &nearr;</a></p>
+          </article>
+          <article class="cmd-card">
+            <h3>Editable Pixel Worlds &amp; Sprites &mdash; <code>agent-sprites</code></h3>
+            <p>Author named-shape pixel-art scenes, RPG character builders, and paired normal-map atlases to pair with <code>LOFI</code>, <code>FM6</code>, and <code>PHYS</code> game soundtracks.</p>
+            <p><a class="hw-btn hw-btn-sm hw-btn-primary" href="https://ehartye.github.io/agent-sprites/" target="_blank" rel="noopener noreferrer">Explore Field Guide &nearr;</a></p>
+          </article>
+        </div>
+      </section>
+
       <footer class="faceplate-footer">
         <span>AGENT-FELUCCA · MIT LICENSE · POWERED BY HÜGELTON FELUCCA-ENGINES (MIT)</span>
-        <span>STATIC GITHUB PAGES SHOWCASE · ZERO EXTERNAL CDN ASSETS</span>
+        <span>COMPANIONS: <a href="https://ehartye.github.io/agent-vizard/" target="_blank" rel="noopener noreferrer">AGENT-VIZARD</a> · <a href="https://ehartye.github.io/agent-sprites/" target="_blank" rel="noopener noreferrer">AGENT-SPRITES</a></span>
       </footer>
     </div>
 
