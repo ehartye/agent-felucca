@@ -1041,3 +1041,36 @@ summary:focus-visible {
     animation: none !important;
   }
 }
+
+/* ---------- Made together: agent-suite-showcase ---------- */
+
+.suite-card {
+  grid-column: 1 / -1;
+}
+
+.suite-card-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: 12px;
+}
+
+.suite-card-body video {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #0e0f24;
+  border-radius: var(--r-md);
+  image-rendering: pixelated;
+}
+
+.suite-card-body p {
+  margin: 0 0 12px;
+}
+
+@media (max-width: 960px) {
+  .suite-card-body {
+    grid-template-columns: 1fr;
+  }
+}
