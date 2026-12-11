@@ -32,8 +32,8 @@ A keyboard demo is at `https://ehartye.github.io/agent-felucca/live/`.
 | `startFelucca({ muted?, wasmUrl?, workletUrl? })` | Opens a 48 kHz AudioContext, loads the worklet and WASM. Call from a click or key handler. |
 | `voice(part, engineId, presetName, { gainDb, pan, chorus, delay, reverb, atSec })` | Engine and preset by name (`fm6`, `'GLASS BELL'`), mix and sends 0..1. Unknown names throw with the valid list. |
 | `note(part, note, vel, durSec, atSec?)` / `noteOn` / `noteOff` | Notes on the audio clock; omit `atSec` for "now". DRUM notes: `DRUM.kick` (36), `snare`, `clap`, `chh`, `ltom`, `ohh`, `htom`, `perc`. |
-| `param(part, labelOrIndex, value, atSec?)` | An engine parameter by its label (`'CUTOFF'`) or index (`P.ATK` .. `P.E0 + n`). |
-| `mix`, `lfo(part, { wave, rateHz, depth, target })`, `fx({ delayMs, feedback, size, damp })` | Same ranges as `felucca/pattern@1`; LFO targets `pitch`, `cutoff`, `amp`, `pan`, `e0`..`e7`. |
+| `param(part, labelOrIndex, value, atSec?)` | An engine parameter by its label as `engines[i].params` lists it (ANALOG: `'CUT'`, `'RES'`, `'WAVE'`) or by index (`P.ATK` .. `P.E0 + n`). Enum parameters list their choices in `names`. |
+| `mix`, `lfo(part, { wave, rateHz, depth, target })`, `fx({ delayMs, feedback, size, damp })` | The scaling `felucca/pattern@1` uses, with 0..100 values given as 0..1: the same part set up live and in a pattern renders the same. LFO targets `pitch`, `cutoff`, `amp`, `pan`, `e0`..`e7`. |
 | `startStepClock(live, { bpm, stepsPerBeat, swing, onStep })` | Schedules steps about 120 ms ahead (the Web Audio "two clocks" pattern) so notes stay on the grid; `setBpm`, `stop`, `restart`. |
 | `onNote(fn)` + `pump()` | Every note that started, delivered when it is heard (output latency included). Call `pump()` each animation frame and drive pictures from it, not from a second timer. |
 | `analyser`, `output`, `setMuted(bool)`, `stats`, `panic()`, `close()` | The analyser listens before the output gain, so a muted synth still drives visuals. `stats.renderMs` is audio-thread time spent per second. |

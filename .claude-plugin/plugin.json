@@ -1,6 +1,6 @@
 {
   "name": "agent-felucca",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "MIT-licensed C/WASM multi-engine synthesizer, dynamic JS/TS engine SDK, and LAN WAV preview for coding agents.",
   "author": {
     "name": "ehartye"

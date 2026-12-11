@@ -23,6 +23,67 @@ export const LFO_TARGETS = Object.freeze({ pitch: 1, cutoff: 2, amp: 3, pan: 4, 
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const q15 = (x) => Math.round(clamp(x, 0, 1) * 32767);
+const MAX_DELAY_SAMPLES = 96000;
+
+// Command builders: the same integer scaling felucca's CLI renderer uses for patterns (src/render/render.ts),
+// so a part set up live sounds like the same part in a felucca/pattern@1 file. tests/live checks the parity.
+// Fractions here are the pattern's 0..100 values divided by 100.
+
+/** Part mix: gain in dB, pan -1..1. */
+export function mixCommand(frame, part, gainDb = 0, pan = 0) {
+  return [frame, 'mix', part, clamp(Math.round(32767 * 10 ** (gainDb / 20)), 0, 131072), clamp(Math.round(pan * 32767), -32767, 32767)];
+}
+
+/** Effect sends 0..1 (pattern `sends` / 100). */
+export function sendCommand(frame, part, chorus = 0, delay = 0, reverb = 0) {
+  return [frame, 'send', part, q15(chorus), q15(delay), q15(reverb)];
+}
+
+/** LFO: wave sine|tri|saw|sqr|sh, rateHz 0.05..40, depth -127..127, target pitch|cutoff|amp|pan|e0..e7. */
+export function lfoCommand(frame, part, { wave = 'sine', rateHz = 4, depth = 0, target = 'pitch' } = {}) {
+  const dest = LFO_TARGETS[target];
+  if (dest === undefined) throw new Error(`Unknown LFO target "${target}" (${Object.keys(LFO_TARGETS).join(', ')})`);
+  if (!(wave in LFO_WAVES)) throw new Error(`Unknown LFO wave "${wave}" (${Object.keys(LFO_WAVES).join(', ')})`);
+  return [
+    frame,
+    'lfo',
+    part,
+    LFO_WAVES[wave],
+    clamp(Math.round(rateHz * 1000), 50, 40000),
+    clamp(Math.round(depth * 256), -32512, 32512),
+    depth === 0 ? 0 : dest,
+  ];
+}
+
+/** Shared effects: delay time in ms, feedback 0..0.9, reverb size and damping 0..1 (pattern `fx` / 100). */
+export function fxCommand(frame, { delayMs = 375, feedback = 0.4, size = 0.6, damp = 0.4 } = {}) {
+  return [
+    frame,
+    'fx',
+    clamp(Math.round((delayMs / 1000) * SAMPLE_RATE), 480, MAX_DELAY_SAMPLES),
+    clamp(Math.round(feedback * 32768), 0, 29491),
+    clamp(Math.round(size * 32767), 0, 32767),
+    clamp(Math.round(damp * 32767), 0, 32767),
+  ];
+}
+
+/** Engine list from felucca.wasm's metadata JSON: index, id, name, params ({ index, label, fmt, min, max, names? }), presets. */
+export function parseEngineMeta(meta) {
+  return (Array.isArray(meta) ? meta : meta.engines ?? []).map((e, i) => ({
+    index: Number(e.engineIndex ?? e.index ?? i),
+    id: String(e.id ?? e.name).toLowerCase(),
+    name: String(e.name),
+    params: (e.params ?? []).map((p) => ({
+      index: Number(p.index),
+      label: String(p.label),
+      fmt: p.fmt,
+      min: Number(p.min ?? 0),
+      max: Number(p.max ?? 127),
+      ...(p.names ? { names: [...p.names] } : {}),
+    })),
+    presets: (e.presets ?? []).map((p) => String(p.name ?? p)),
+  }));
+}
 
 /**
  * Start the live synth. Browsers allow audio only after a user gesture, so call this from a click or key handler.
@@ -79,13 +140,7 @@ export async function startFelucca(opts = {}) {
   });
   if (ctx.state !== 'running') await ctx.resume();
 
-  const engines = (Array.isArray(meta) ? meta : meta.engines ?? []).map((e, i) => ({
-    index: Number(e.index ?? i),
-    id: String(e.id ?? e.name).toLowerCase(),
-    name: String(e.name),
-    params: (e.params ?? []).map((p, k) => ({ index: Number(p.index ?? P.E0 + k), label: String(p.label), min: Number(p.min ?? 0), max: Number(p.max ?? 127) })),
-    presets: (e.presets ?? []).map((p) => String(p.name)),
-  }));
+  const engines = parseEngineMeta(meta);
   const partEngine = new Array(PARTS).fill(0);
   const frameOf = (sec) => Math.round(sec * SAMPLE_RATE);
   const at = (sec) => (sec === undefined || sec === null ? -1 : frameOf(sec));
@@ -128,11 +183,11 @@ export async function startFelucca(opts = {}) {
       live.send([
         [f, 'engine', part, eng.index],
         [f, 'preset', part, preset],
-        [f, 'mix', part, Math.round(32767 * Math.pow(10, gainDb / 20)), Math.round(clamp(pan, -1, 1) * 32767)],
-        [f, 'send', part, q15(chorus), q15(delay), q15(reverb)],
+        mixCommand(f, part, gainDb, pan),
+        sendCommand(f, part, chorus, delay, reverb),
       ]);
     },
-    /** Set a parameter by index (P.*) or by the current engine's parameter label, e.g. 'CUTOFF'. */
+    /** Set a parameter by index (P.*) or by the part's engine parameter label, e.g. 'CUT' (see engines[i].params). */
     param(part, which, value, atSec) {
       let index = which;
       if (typeof which === 'string') {
@@ -144,17 +199,15 @@ export async function startFelucca(opts = {}) {
     },
     /** Part mix: gain in dB, pan -1..1. */
     mix(part, gainDb = 0, pan = 0, atSec) {
-      live.send([[at(atSec), 'mix', part, Math.round(32767 * Math.pow(10, gainDb / 20)), Math.round(clamp(pan, -1, 1) * 32767)]]);
+      live.send([mixCommand(at(atSec), part, gainDb, pan)]);
     },
     /** LFO: wave sine|tri|saw|sqr|sh, rateHz 0.05..40, depth -127..127, target pitch|cutoff|amp|pan|e0..e7. */
     lfo(part, { wave = 'sine', rateHz = 4, depth = 0, target = 'pitch' } = {}, atSec) {
-      const dest = depth === 0 ? 0 : LFO_TARGETS[target];
-      if (dest === undefined) throw new Error(`Unknown LFO target "${target}"`);
-      live.send([[at(atSec), 'lfo', part, LFO_WAVES[wave] ?? 0, Math.round(clamp(rateHz, 0.05, 40) * 1000), Math.round(clamp(depth, -127, 127) * 256), dest]]);
+      live.send([lfoCommand(at(atSec), part, { wave, rateHz, depth, target })]);
     },
-    /** Shared effects: delay time (ms) and feedback, reverb size and damping (0..1). */
-    fx({ delayMs = 375, feedback = 0.4, size = 0.6, damp = 0.4 } = {}, atSec) {
-      live.send([[at(atSec), 'fx', clamp(frameOf(delayMs / 1000), 480, 96000), Math.round(clamp(feedback, 0, 0.9) * 32767), q15(size), q15(damp)]]);
+    /** Shared effects: delay time (ms), feedback 0..0.9, reverb size and damping (0..1). */
+    fx(settings = {}, atSec) {
+      live.send([fxCommand(at(atSec), settings)]);
     },
     /** Play a note: start at atSec (audio seconds; default as soon as possible) for dur seconds. */
     note(part, note, vel = 100, dur = 0.25, atSec) {
