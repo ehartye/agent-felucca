@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>felucca live — play felucca.wasm in real time</title>
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #12151b; color: #e8edf2; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 20px; display: grid; gap: 20px; }
+  h1 { margin: 0; font-size: 28px; }
+  p { margin: 0; color: #a9b4c0; }
+  code { font: 13px ui-monospace, Consolas, monospace; color: #f5b553; }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  label { display: grid; gap: 4px; font-size: 13px; color: #a9b4c0; }
+  select, button { font: inherit; min-height: 44px; padding: 0 14px; border-radius: 6px; border: 1px solid #3a4452; background: #1c222b; color: #e8edf2; }
+  button.primary { background: #f5b553; color: #12151b; border-color: #f5b553; font-weight: 600; }
+  button:focus-visible, select:focus-visible { outline: 3px solid #7fe0c8; outline-offset: 2px; }
+  .keys { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 4px; }
+  .keys button { min-height: 96px; padding: 0; }
+  .keys button.on { background: #7fe0c8; color: #12151b; }
+  #status { font: 13px ui-monospace, Consolas, monospace; color: #a9b4c0; min-height: 1.5em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>felucca live</h1>
+  <p>The same <code>felucca.wasm</code> the CLI renders with, playing in real time from an AudioWorklet. Pick an engine and preset, then play with the buttons or the keys <code>A W S E D F T G Y H U J K</code>.</p>
+  <div class="row">
+    <button id="start" class="primary" type="button">Start audio</button>
+    <label>Engine <select id="engine" disabled></select></label>
+    <label>Preset <select id="preset" disabled></select></label>
+  </div>
+  <div class="keys" id="keys" aria-label="One octave from C4"></div>
+  <div id="status" aria-live="polite"></div>
+</main>
+<script type="module">
+import { startFelucca } from './felucca-live.js';
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B', 'C'];
+const KEYMAP = 'awsedftgyhujk';
+const keys = document.getElementById('keys');
+const status = document.getElementById('status');
+const engineSel = document.getElementById('engine');
+const presetSel = document.getElementById('preset');
+let live = null;
+const buttons = NAMES.map((name, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = name;
+  b.setAttribute('aria-label', `${name}${i === 12 ? 5 : 4}`);
+  b.addEventListener('pointerdown', () => play(i));
+  b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); play(i); } });
+  keys.append(b);
+  return b;
+});
+function setVoice() {
+  if (!live) return;
+  const eng = live.engines[Number(engineSel.value)];
+  live.voice(0, eng.id, presetSel.value, { reverb: 0.25, delay: 0.1 });
+}
+function fillPresets() {
+  const eng = live.engines[Number(engineSel.value)];
+  presetSel.replaceChildren(...eng.presets.map((p) => new Option(p, p)));
+  setVoice();
+}
+function play(i) {
+  if (!live) return;
+  live.note(0, 60 + i, 104, 0.45);
+  buttons[i].classList.add('on');
+  setTimeout(() => buttons[i].classList.remove('on'), 160);
+}
+document.getElementById('start').addEventListener('click', async (e) => {
+  e.currentTarget.disabled = true;
+  try {
+    live = await startFelucca({ muted: new URLSearchParams(location.search).has('mute') });
+    engineSel.replaceChildren(...live.engines.map((eng, i) => new Option(eng.name, String(i))));
+    engineSel.value = String(live.engines.findIndex((x) => x.id === 'fm6'));
+    engineSel.disabled = presetSel.disabled = false;
+    fillPresets();
+    engineSel.addEventListener('change', fillPresets);
+    presetSel.addEventListener('change', setVoice);
+    setInterval(() => { const s = live.stats; if (s) status.textContent = `audio thread: ${(s.renderMs / 10).toFixed(1)}% busy · peak ${s.peak.toFixed(2)}`; }, 1000);
+    status.textContent = 'Ready. Play a key.';
+  } catch (err) {
+    status.textContent = String(err.message || err);
+    e.currentTarget.disabled = false;
+  }
+});
+window.addEventListener('keydown', (e) => {
+  const i = KEYMAP.indexOf(e.key.toLowerCase());
+  if (i >= 0 && !e.repeat && !(e.target instanceof HTMLSelectElement)) play(i);
+});
+</script>
+</body>
+</html>
