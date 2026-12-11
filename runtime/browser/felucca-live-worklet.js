@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-// @ts-nocheck -- browser (AudioWorklet) code; exercised by tests/live/live-worklet.test.ts against the real felucca.wasm.
 // AudioWorklet processor that runs felucca.wasm live: four parts, sample-accurate commands, notes reported
 // back on the audio clock. Loaded by felucca-live.js; see that file for the public API.
 //
 // Messages in:  { type: 'init', bytes }         the felucca.wasm bytes (a compiled Module does not reach a
 //                                               worklet in every browser, raw bytes always do)
+//               { type: 'flush', parts? }       drop queued commands (all, or those for the listed parts)
 //               { type: 'cmds', cmds }          [[frame, op, ...args]]; frame is an absolute audio frame
 //                                               (the AudioContext's currentTime * 48000), or -1 for "now"
 // Messages out: { type: 'ready', meta }         engine metadata JSON as UTF-8 bytes (TextDecoder does not
@@ -23,6 +23,7 @@ const OPS = {
   lfo: (ex, a, b, c, d, e) => ex.fl_set_part_lfo(a, b, c, d, e, 1),
   send: (ex, a, b, c, d) => ex.fl_set_part_fx(a, b, c, d),
   fx: (ex, a, b, c, d) => ex.fl_set_fx_params(a, b, c, d),
+  alloff: (ex, a) => ex.fl_all_notes_off(a),
 };
 
 class FeluccaLiveProcessor extends AudioWorkletProcessor {
@@ -53,6 +54,10 @@ class FeluccaLiveProcessor extends AudioWorkletProcessor {
       const meta = new Uint8Array(ex.memory.buffer, ex.fl_engine_meta_json() >>> 0, ex.fl_engine_meta_len() >>> 0).slice();
       this.ex = ex;
       this.port.postMessage({ type: 'ready', meta, frame: currentFrame }, [meta.buffer]);
+    } else if (msg.type === 'flush') {
+      // Drop every queued command (a track switch), optionally only those for some parts.
+      const parts = msg.parts;
+      this.queue = parts ? this.queue.filter((c) => !(c[1] !== 'fx' && parts.includes(c[2]))) : [];
     } else if (msg.type === 'cmds') {
       for (const c of msg.cmds) this.queue.push(c);
       this.queue.sort((a, b) => a[0] - b[0]);

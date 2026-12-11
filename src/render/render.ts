@@ -30,14 +30,19 @@ import {
   compilePatternSequence,
   type CompiledTrackConfig,
 } from './sequence.ts';
+import { arrangementVoices, compileArrangementSequence } from './arrangement.ts';
+import { parseArrangementDocument, type ValidatedArrangement } from '../schema/arrangement.ts';
+import type { ValidatedFx } from '../schema/shared.ts';
 
 export interface RenderOptions {
   format?: WavFormat;
   tailSec?: number;
+  /** Directory relative paths inside the document (an arrangement's `score`) are read from. */
+  baseDir?: string;
 }
 
 export interface RenderDocumentSummary {
-  schema: 'felucca/patch@1' | 'felucca/pattern@1';
+  schema: 'felucca/patch@1' | 'felucca/pattern@1' | 'felucca/arrangement@1';
   name: string;
   engines: string[];
   presets: (string | null)[];
@@ -46,6 +51,12 @@ export interface RenderDocumentSummary {
 }
 
 export interface RenderResult {
+  /** For an arrangement: per-part notes and held-note peaks, unmapped score tracks, and what was not performed. */
+  arrangement?: {
+    voices: ReturnType<typeof arrangementVoices>;
+    unmapped: readonly string[];
+    ignored: readonly string[];
+  };
   left: Float32Array;
   right: Float32Array;
   wav: Buffer;
@@ -151,7 +162,17 @@ function clampModulatedParam(desc: ParamDesc, baseVal: number, modUnits: number)
   return Math.max(desc.min, Math.min(desc.max, raw));
 }
 
-function isValidatedDocument(input: unknown): input is ValidatedFeluccaDocument {
+/** Any document felucca renders: a patch, a pattern, or an arrangement of a score. */
+export type RenderableDocument = ValidatedFeluccaDocument | ValidatedArrangement;
+
+function parseAnyDocument(input: unknown, registry: EngineRegistry, baseDir?: string): RenderableDocument {
+  if (input !== null && typeof input === 'object' && (input as { schema?: unknown }).schema === 'felucca/arrangement@1') {
+    return parseArrangementDocument(input, registry, { baseDir });
+  }
+  return parseFeluccaDocument(input, registry);
+}
+
+function isValidatedDocument(input: unknown): input is RenderableDocument {
   return (
     input !== null &&
     typeof input === 'object' &&
@@ -160,40 +181,38 @@ function isValidatedDocument(input: unknown): input is ValidatedFeluccaDocument 
   );
 }
 
-function configureWasmTrack(
-  registry: EngineRegistry,
-  partIndex: number,
-  track: CompiledTrackConfig,
-): ActiveWasmTrack {
-  const host = registry.wasmHost;
-  host.setEngine(partIndex, track.engineMeta.engineIndex!);
+/** One WASM setup call, as the live browser host's worklet names it (see runtime/browser/felucca-live-worklet.js). */
+export type WasmCommand =
+  | readonly ['engine', number, number]
+  | readonly ['preset', number, number]
+  | readonly ['param', number, number, number]
+  | readonly ['mix', number, number, number]
+  | readonly ['lfo', number, number, number, number, number]
+  | readonly ['send', number, number, number, number]
+  | readonly ['fx', number, number, number, number];
 
-  if (track.resolvedPreset) {
-    host.loadPreset(partIndex, track.resolvedPreset.index);
-  }
-
+/**
+ * The calls that set a WASM part up for a track, in order. The CLI renderer runs them on the Node host and
+ * `felucca live-score` writes them for the browser, so both start every part identically.
+ */
+export function wasmTrackCommands(partIndex: number, track: CompiledTrackConfig): WasmCommand[] {
+  const cmds: WasmCommand[] = [['engine', partIndex, track.engineMeta.engineIndex!]];
+  if (track.resolvedPreset) cmds.push(['preset', partIndex, track.resolvedPreset.index]);
+  const param = (index: number, value: number) => cmds.push(['param', partIndex, index | 0, Math.round(value) | 0]);
   if (track.amp) {
-    if (track.amp.attack !== undefined) host.setParam(partIndex, P_INDEX.ATK, track.amp.attack);
-    if (track.amp.decay !== undefined) host.setParam(partIndex, P_INDEX.DEC, track.amp.decay);
-    if (track.amp.sustain !== undefined) host.setParam(partIndex, P_INDEX.SUS, track.amp.sustain);
-    if (track.amp.release !== undefined) host.setParam(partIndex, P_INDEX.REL, track.amp.release);
+    if (track.amp.attack !== undefined) param(P_INDEX.ATK, track.amp.attack);
+    if (track.amp.decay !== undefined) param(P_INDEX.DEC, track.amp.decay);
+    if (track.amp.sustain !== undefined) param(P_INDEX.SUS, track.amp.sustain);
+    if (track.amp.release !== undefined) param(P_INDEX.REL, track.amp.release);
   }
-  if (track.filterType !== undefined) {
-    host.setParam(partIndex, P_INDEX.FTYPE, FILTER_TYPE_INDEX[track.filterType]);
-  }
-  if (track.fenv !== undefined) {
-    host.setParam(partIndex, P_INDEX.FENV, track.fenv);
-  }
-  if (track.mono !== undefined) {
-    host.setParam(partIndex, P_INDEX.MONO, track.mono ? 1 : 0);
-  }
-  for (const param of track.resolvedParams) {
-    host.setParam(partIndex, param.index, param.value);
-  }
+  if (track.filterType !== undefined) param(P_INDEX.FTYPE, FILTER_TYPE_INDEX[track.filterType]);
+  if (track.fenv !== undefined) param(P_INDEX.FENV, track.fenv);
+  if (track.mono !== undefined) param(P_INDEX.MONO, track.mono ? 1 : 0);
+  for (const p of track.resolvedParams) param(p.index, p.value);
 
   const gainQ15 = Math.max(0, Math.min(131072, Math.round(32767 * 10 ** (track.gainDb / 20))));
   const panQ15 = Math.max(-32767, Math.min(32767, Math.round(track.pan * 32767)));
-  host.setPartMix(partIndex, gainQ15, panQ15);
+  cmds.push(['mix', partIndex, gainQ15, panQ15]);
 
   if (track.lfo && track.lfo.depth !== 0) {
     const waveIdx = LFO_WAVE_INDEX[track.lfo.wave];
@@ -217,18 +236,66 @@ function configureWasmTrack(
         destIdx = LFO_DEST_INDEX.e0 + track.lfo.destination.slotIndex;
         break;
     }
-    host.setPartLfo(partIndex, waveIdx, rateMilliHz, depthQ8, destIdx, true);
+    cmds.push(['lfo', partIndex, waveIdx, rateMilliHz, depthQ8, destIdx]);
   }
 
   if (track.sends) {
     const chorusQ15 = Math.max(0, Math.min(32767, Math.round((track.sends.chorus / 100) * 32767)));
     const delayQ15 = Math.max(0, Math.min(32767, Math.round((track.sends.delay / 100) * 32767)));
     const reverbQ15 = Math.max(0, Math.min(32767, Math.round((track.sends.reverb / 100) * 32767)));
-    if (chorusQ15 > 0 || delayQ15 > 0 || reverbQ15 > 0) {
-      host.setPartFx(partIndex, chorusQ15, delayQ15, reverbQ15);
+    if (chorusQ15 > 0 || delayQ15 > 0 || reverbQ15 > 0) cmds.push(['send', partIndex, chorusQ15, delayQ15, reverbQ15]);
+  }
+  return cmds;
+}
+
+/** The shared effects call for a sequence's fx settings, or null when it sets none. */
+export function fxCommand(fx: ValidatedFx | undefined, sampleRate: number): WasmCommand | null {
+  if (!fx) return null;
+  return [
+    'fx',
+    Math.max(480, Math.min(MAX_DELAY_SAMPLES, Math.round(fx.delaySec * sampleRate))),
+    Math.max(0, Math.min(29491, Math.round((fx.delayFeedback / 100) * 32768))),
+    Math.max(0, Math.min(32767, Math.round((fx.reverbSize / 100) * 32767))),
+    Math.max(0, Math.min(32767, Math.round((fx.reverbDamp / 100) * 32767))),
+  ];
+}
+
+/** Run setup commands on the Node host. */
+export function applyWasmCommands(registry: EngineRegistry, cmds: readonly WasmCommand[]): void {
+  const host = registry.wasmHost;
+  for (const c of cmds) {
+    switch (c[0]) {
+      case 'engine':
+        host.setEngine(c[1], c[2]);
+        break;
+      case 'preset':
+        host.loadPreset(c[1], c[2]);
+        break;
+      case 'param':
+        host.setParam(c[1], c[2], c[3]);
+        break;
+      case 'mix':
+        host.setPartMix(c[1], c[2], c[3]);
+        break;
+      case 'lfo':
+        host.setPartLfo(c[1], c[2], c[3], c[4], c[5], true);
+        break;
+      case 'send':
+        host.setPartFx(c[1], c[2], c[3], c[4]);
+        break;
+      case 'fx':
+        host.setFxParams(c[1], c[2], c[3], c[4]);
+        break;
     }
   }
+}
 
+function configureWasmTrack(
+  registry: EngineRegistry,
+  partIndex: number,
+  track: CompiledTrackConfig,
+): ActiveWasmTrack {
+  applyWasmCommands(registry, wasmTrackCommands(partIndex, track));
   return { kind: 'wasm', partIndex };
 }
 
@@ -359,36 +426,21 @@ export function renderDocument(
 ): RenderResult {
   const validated = isValidatedDocument(docInput)
     ? docInput
-    : parseFeluccaDocument(docInput, registry);
+    : parseAnyDocument(docInput, registry, options.baseDir);
 
   const sequence =
     validated.schema === 'felucca/patch@1'
       ? compilePatchSequence(validated, { tailSec: options.tailSec })
-      : compilePatternSequence(validated, { tailSec: options.tailSec });
+      : validated.schema === 'felucca/pattern@1'
+        ? compilePatternSequence(validated, { tailSec: options.tailSec })
+        : compileArrangementSequence(validated, { tailSec: options.tailSec });
 
   const hasJs = sequence.tracks.some((t) => t.engineMeta.kind === 'js');
 
   registry.wasmHost.reset();
 
-  if (sequence.fx) {
-    const delaySamples = Math.max(
-      480,
-      Math.min(MAX_DELAY_SAMPLES, Math.round(sequence.fx.delaySec * sequence.sampleRate)),
-    );
-    const delayFbQ15 = Math.max(
-      0,
-      Math.min(29491, Math.round((sequence.fx.delayFeedback / 100) * 32768)),
-    );
-    const reverbSizeQ15 = Math.max(
-      0,
-      Math.min(32767, Math.round((sequence.fx.reverbSize / 100) * 32767)),
-    );
-    const reverbDampQ15 = Math.max(
-      0,
-      Math.min(32767, Math.round((sequence.fx.reverbDamp / 100) * 32767)),
-    );
-    registry.wasmHost.setFxParams(delaySamples, delayFbQ15, reverbSizeQ15, reverbDampQ15);
-  }
+  const fxCmd = fxCommand(sequence.fx, sequence.sampleRate);
+  if (fxCmd) applyWasmCommands(registry, [fxCmd]);
 
   let nextWasmPart = 0;
   const bindings: ActiveTrackBinding[] = sequence.tracks.map((track, trackIndex) => {
@@ -620,6 +672,12 @@ export function renderDocument(
         case 'allNotesOff':
           registry.wasmHost.allNotesOff(binding.partIndex);
           break;
+        case 'mix':
+          registry.wasmHost.setPartMix(binding.partIndex, event.gainQ15, event.panQ15);
+          break;
+        case 'send':
+          registry.wasmHost.setPartFx(binding.partIndex, event.chorusQ15, event.delayQ15, event.reverbQ15);
+          break;
       }
     } else {
       switch (event.type) {
@@ -660,14 +718,19 @@ export function renderDocument(
     engines: sequence.tracks.map((t) => t.engine),
     presets: sequence.tracks.map((t) => t.resolvedPreset?.name ?? null),
     tracks: sequence.tracks.length,
-    ...(validated.schema === 'felucca/pattern@1'
+    ...(validated.schema === 'felucca/pattern@1' || validated.schema === 'felucca/arrangement@1'
       ? { bpm: validated.bpm }
       : validated.preview?.bpm !== undefined
         ? { bpm: validated.preview.bpm }
         : {}),
   };
 
-  return { left: outL, right: outR, wav, metrics, document };
+  const arrangement =
+    validated.schema === 'felucca/arrangement@1'
+      ? { voices: arrangementVoices(validated), unmapped: validated.unmapped, ignored: validated.ignored }
+      : undefined;
+
+  return { left: outL, right: outR, wav, metrics, document, ...(arrangement ? { arrangement } : {}) };
 }
 
 export function renderFileToWav(
@@ -717,7 +780,7 @@ export function renderFileToWav(
   }
 
   // Validate and render fully in memory before creating directories or writing files.
-  const rendered = renderDocument(parsedJson, registry, options);
+  const rendered = renderDocument(parsedJson, registry, { ...options, baseDir: options.baseDir ?? dirname(resolvedIn) });
 
   mkdirSync(dirname(resolvedOut), { recursive: true });
   writeFileSync(resolvedOut, rendered.wav);

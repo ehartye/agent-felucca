@@ -17,11 +17,15 @@ const CAPABILITY_COMMANDS = [
   },
   {
     name: 'render',
-    description: 'Render a felucca/patch@1 or felucca/pattern@1 JSON file to a canonical 48 kHz stereo WAV',
+    description: 'Render a felucca/patch@1, felucca/pattern@1 or felucca/arrangement@1 JSON file to a canonical 48 kHz stereo WAV',
   },
   {
     name: 'check',
     description: 'Validate schema and render in memory to verify finiteness, non-silence, peak, RMS, and DC offset',
+  },
+  {
+    name: 'live-score',
+    description: 'Compile a felucca/arrangement@1 file to felucca/live-score@1 for the browser live host',
   },
   {
     name: 'engine new',
@@ -66,7 +70,7 @@ export function registerCapabilitiesCommand(program: Command, io: CliIo): void {
       io.emit({
         name: 'agent-felucca',
         version: VERSION,
-        schemas: ['felucca/patch@1', 'felucca/pattern@1'],
+        schemas: ['felucca/patch@1', 'felucca/pattern@1', 'felucca/arrangement@1'],
         sampleRate: SAMPLE_RATE,
         channels: 2,
         formats: ['float32', 'pcm16'],

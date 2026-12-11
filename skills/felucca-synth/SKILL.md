@@ -62,6 +62,10 @@ If the launcher reports a missing or drifted runtime, run the `felucca-setup` sk
 
 Rendered 48 kHz `.wav` + `.wav.json` outputs hand off directly to `agent-vizard` (`vizard init video.vizard.json --wav track.wav --felucca-meta track.wav.json` -> `vizard render`) for 60 fps audio-reactive `.mp4` / `.gif` visuals across 9 VizardFM engines and custom GLSL shaders.
 
+## Performing a composed song
+
+To play a song composed in agent-beeps (chords, arps, bass lines, sections) on felucca, map its exported score to felucca's four parts with a `felucca/arrangement@1` file: read [references/arrangements.md](references/arrangements.md).
+
 ## Playing live in a browser
 
 To make sound in a web page in real time (instruments, games, interactive music) rather than rendering a WAV, use the browser live host: read [references/live-browser.md](references/live-browser.md). It plays the same `felucca.wasm` from an AudioWorklet and reports each note on the audio clock so visuals can follow it.

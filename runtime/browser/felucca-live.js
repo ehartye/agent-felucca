@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-// @ts-nocheck -- browser (AudioWorklet) code; exercised by tests/live/live-worklet.test.ts against the real felucca.wasm.
 // felucca live: play felucca.wasm in the browser in real time from an AudioWorklet.
 //
 //   import { startFelucca, DRUM } from 'https://ehartye.github.io/agent-felucca/live/felucca-live.js';
@@ -22,6 +21,8 @@ export const LFO_WAVES = Object.freeze({ sine: 0, tri: 1, saw: 2, sqr: 3, sh: 4 
 export const LFO_TARGETS = Object.freeze({ pitch: 1, cutoff: 2, amp: 3, pan: 4, e0: 5, e1: 6, e2: 7, e3: 8, e4: 9, e5: 10, e6: 11, e7: 12 });
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+/** @type {WeakMap<BaseAudioContext, Promise<void>>} */
+const workletLoads = new WeakMap();
 const q15 = (x) => Math.round(clamp(x, 0, 1) * 32767);
 const MAX_DELAY_SAMPLES = 96000;
 
@@ -87,22 +88,28 @@ export function parseEngineMeta(meta) {
 
 /**
  * Start the live synth. Browsers allow audio only after a user gesture, so call this from a click or key handler.
- * @param {{ wasmUrl?: string | URL, workletUrl?: string | URL, muted?: boolean, latencyHint?: AudioContextLatencyCategory }} [opts]
+ * Several feluccas can share one AudioContext (pass `context`): each is a complete four-part felucca with its own
+ * output, summed at `destination` (default: the context's speakers).
+ * @param {{ wasmUrl?: string | URL, workletUrl?: string | URL, muted?: boolean, latencyHint?: AudioContextLatencyCategory,
+ *   context?: AudioContext, destination?: AudioNode }} [opts]
  */
 export async function startFelucca(opts = {}) {
   const wasmUrl = opts.wasmUrl ?? new URL('../wasm/felucca.wasm', import.meta.url);
   const workletUrl = opts.workletUrl ?? new URL('./felucca-live-worklet.js', import.meta.url);
-  const ctx = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: opts.latencyHint ?? 'interactive' });
+  const ownsContext = !opts.context;
+  const ctx = opts.context ?? new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: opts.latencyHint ?? 'interactive' });
   if (ctx.sampleRate !== SAMPLE_RATE) {
-    await ctx.close();
+    if (ownsContext) await ctx.close();
     throw new Error(`The browser opened audio at ${ctx.sampleRate} Hz; felucca live needs ${SAMPLE_RATE} Hz.`);
   }
+  // registerProcessor throws on a second registration of the same name, so load the worklet once per context.
+  if (!workletLoads.has(ctx)) workletLoads.set(ctx, ctx.audioWorklet.addModule(workletUrl));
   const [bytes] = await Promise.all([
     fetch(wasmUrl).then((r) => {
       if (!r.ok) throw new Error(`Could not load ${wasmUrl} (HTTP ${r.status})`);
       return r.arrayBuffer();
     }),
-    ctx.audioWorklet.addModule(workletUrl),
+    workletLoads.get(ctx),
   ]);
   const node = new AudioWorkletNode(ctx, 'felucca-live', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2] });
   const analyser = ctx.createAnalyser();
@@ -112,7 +119,7 @@ export async function startFelucca(opts = {}) {
   // The analyser listens before the output gain, so a muted synth still drives pictures.
   node.connect(analyser);
   node.connect(output);
-  output.connect(ctx.destination);
+  output.connect(opts.destination ?? ctx.destination);
   output.gain.value = opts.muted ? 0 : 1;
 
   const pending = [];
@@ -243,9 +250,18 @@ export async function startFelucca(opts = {}) {
         for (const fn of listeners) fn({ part, note, vel, time: frame / SAMPLE_RATE });
       }
     },
+    /** Drop queued commands not yet played (all parts, or the listed ones), e.g. before switching tracks. */
+    flush(parts) {
+      node.port.postMessage({ type: 'flush', ...(parts ? { parts } : {}) });
+      if (!parts) pending.length = 0;
+    },
+    /** Stop this felucca; closes the AudioContext only if startFelucca created it. */
     async close() {
+      live.flush();
       live.panic();
-      await ctx.close();
+      node.disconnect();
+      output.disconnect();
+      if (ownsContext) await ctx.close();
     },
   };
   return live;
@@ -265,10 +281,13 @@ export function startStepClock(live, { bpm = 120, stepsPerBeat = 4, swing = 0, l
   let running = true;
   const tick = () => {
     if (!running) return;
-    const horizon = live.ctx.currentTime + lookaheadSec;
+    const now = live.ctx.currentTime;
+    const horizon = now + lookaheadSec;
     while (stepTime < horizon) {
       const swingOffset = step % 2 === 1 ? swing * 0.5 * (60 / tempo / stepsPerBeat) : 0;
-      onStep(step, stepTime + swingOffset);
+      // Timers stall in a hidden tab while the audio clock runs on: skip steps already past instead of
+      // playing them all at once on return.
+      if (stepTime + swingOffset >= now) onStep(step, stepTime + swingOffset);
       step++;
       stepTime += 60 / tempo / stepsPerBeat;
     }
@@ -293,6 +312,88 @@ export function startStepClock(live, { bpm = 120, stepsPerBeat = 4, swing = 0, l
       step = 0;
       origin = live.ctx.currentTime + 0.06;
       stepTime = origin;
+    },
+  };
+}
+
+/**
+ * Play a felucca/live-score@1 file (written by `felucca live-score <arrangement> --out <file>`): the arrangement's
+ * setup, then its compiled events, frame for frame what `felucca render` renders. Events are sent a little ahead
+ * of the audio; events whose time passed while the page was hidden are skipped, not played late.
+ * @param {Awaited<ReturnType<typeof startFelucca>>} live
+ * @param {any} score a parsed felucca/live-score@1 document
+ * @param {{ loop?: boolean, atSec?: number, lookaheadSec?: number, onSection?: (s: { name: string, beat: number }) => void }} [opts]
+ */
+export function playScore(live, score, opts = {}) {
+  if (!score || score.schema !== 'felucca/live-score@1') throw new Error('playScore needs a felucca/live-score@1 document');
+  if (score.sampleRate !== SAMPLE_RATE) throw new Error(`live score was compiled at ${score.sampleRate} Hz, not ${SAMPLE_RATE}`);
+  const loop = opts.loop ?? score.loop;
+  const lookahead = Math.round((opts.lookaheadSec ?? 0.25) * SAMPLE_RATE);
+  const framesPerBeat = (60 / score.bpm) * SAMPLE_RATE;
+  const startFrame = Math.round((opts.atSec ?? live.ctx.currentTime + 0.05) * SAMPLE_RATE);
+  // Setup is queued first at the start frame: the worklet keeps send order for equal frames, so it applies
+  // before the first notes, in the order the CLI applies it.
+  live.send(score.setup.map((c) => [startFrame, ...c]));
+  let base = startFrame;
+  let index = 0;
+  let running = true;
+  let sectionIndex = -1;
+  const sections = score.sections ?? [];
+  const pump = () => {
+    if (!running) return;
+    const now = Math.round(live.ctx.currentTime * SAMPLE_RATE);
+    const horizon = now + lookahead;
+    const batch = [];
+    while (running) {
+      if (index >= score.events.length) {
+        if (!loop) break;
+        base += score.bodyFrames;
+        index = 0;
+        continue;
+      }
+      const ev = score.events[index];
+      // At a loop seam, the closing all-notes-off would cut notes the next pass starts on the same frame.
+      if (loop && ev[1] === 'alloff') {
+        index++;
+        continue;
+      }
+      const frame = base + ev[0];
+      if (frame > horizon) break;
+      if (frame >= now) batch.push([frame, ...ev.slice(1)]);
+      index++;
+    }
+    if (batch.length) live.send(batch);
+    if (opts.onSection && sections.length) {
+      const beat = (((now - startFrame) / framesPerBeat) % (score.lengthBeats * score.loops) + score.lengthBeats * score.loops) % (score.lengthBeats * score.loops);
+      let current = -1;
+      for (let i = 0; i < sections.length; i++) if (beat % score.lengthBeats >= sections[i].beat) current = i;
+      if (current !== sectionIndex && current >= 0) {
+        sectionIndex = current;
+        opts.onSection({ name: sections[current].name, beat: sections[current].beat });
+      }
+    }
+  };
+  const timer = setInterval(pump, 25);
+  pump();
+  return {
+    /** Beats since the score started (within the current pass when looping). */
+    get beat() {
+      const b = (live.ctx.currentTime * SAMPLE_RATE - startFrame) / framesPerBeat;
+      return loop ? ((b % (score.lengthBeats * score.loops)) + score.lengthBeats * score.loops) % (score.lengthBeats * score.loops) : b;
+    },
+    /** The harmony span sounding now ({ chord, root, tones, bass }), or null. */
+    get harmony() {
+      if (!score.harmony) return null;
+      const b = this.beat % score.lengthBeats;
+      return score.harmony.find((h) => b >= h.beat && b < h.beat + h.beats) ?? null;
+    },
+    /** Stop: drop what is queued for this score's parts and release their notes. */
+    stop() {
+      running = false;
+      clearInterval(timer);
+      const parts = score.parts.map((p) => p.part);
+      live.flush(parts);
+      live.send(parts.map((p) => [-1, 'alloff', p]));
     },
   };
 }

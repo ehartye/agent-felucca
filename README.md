@@ -42,6 +42,12 @@ Listen to pre-rendered 4-track groovebox patterns and custom Float32 JS engine d
 
 > **Companion workflow:** Hand off rendered 48 kHz WAVs directly to `agent-beeps` for LUFS loudness matching, spectral `look` inspection, hybrid sample-library layering, and preference-learned LAN auditions.
 
+## What changed in 0.4.0
+
+- **Arrangements (`felucca/arrangement@1`):** perform a song composed in agent-beeps (`beeps song score` writes `beeps/score@1`) on felucca's four parts. Several score tracks can share a part (a beeps drum kit on one `DRUM` part, each drum given a note). The score's mix moves (gain and pan, filter sweeps, reverb and delay sends, instant or ramped) are performed on each part relative to its own settings. `render`, `check` (with per-part held-note peaks against the 8 voices, unmapped tracks and ignored score features) and the manifest all accept it. Example: `examples/scores/`.
+- **`felucca live-score <arrangement> --out <file>`** writes the compiled arrangement as `felucca/live-score@1`, and **`playScore(live, score)`** in the browser live host plays it: the same events the CLI renders, sample for sample (tested).
+- **Live host:** `startFelucca({ context, destination })` runs several feluccas on one AudioContext, `flush()` drops queued commands, the step clock and `playScore` skip what came due in a hidden tab, and hand-written types ship as `felucca-live.d.ts`.
+
 ## Play Live in a Browser (0.3.0)
 
 `runtime/browser/felucca-live.js` plays `felucca.wasm` in real time from an AudioWorklet: four parts, all nine engines and presets, LFO and effects, sample-for-sample the same as the CLI. GitHub Pages serves it with the WASM at `https://ehartye.github.io/agent-felucca/live/felucca-live.js` (CORS-enabled), with a keyboard demo at [ehartye.github.io/agent-felucca/live](https://ehartye.github.io/agent-felucca/live/). See [skills/felucca-synth/references/live-browser.md](skills/felucca-synth/references/live-browser.md).

@@ -121,7 +121,7 @@ describe('GitHub Pages static showcase build', () => {
 
     expect(check.ok).toBe(true);
     expect(check.errors).toEqual([]);
-    expect(catalog.version).toBe('0.3.1');
+    expect(catalog.version).toBe('0.4.0');
     expect(catalog.patterns.length).toBe(7);
     expect(catalog.spotlights.length).toBe(9);
     expect(catalog.wasmBytes).toBeGreaterThan(10000);

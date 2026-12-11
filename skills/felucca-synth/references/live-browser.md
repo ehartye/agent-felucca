@@ -36,9 +36,15 @@ A keyboard demo is at `https://ehartye.github.io/agent-felucca/live/`.
 | `mix`, `lfo(part, { wave, rateHz, depth, target })`, `fx({ delayMs, feedback, size, damp })` | The scaling `felucca/pattern@1` uses, with 0..100 values given as 0..1: the same part set up live and in a pattern renders the same. LFO targets `pitch`, `cutoff`, `amp`, `pan`, `e0`..`e7`. |
 | `startStepClock(live, { bpm, stepsPerBeat, swing, onStep })` | Schedules steps about 120 ms ahead (the Web Audio "two clocks" pattern) so notes stay on the grid; `setBpm`, `stop`, `restart`. |
 | `onNote(fn)` + `pump()` | Every note that started, delivered when it is heard (output latency included). Call `pump()` each animation frame and drive pictures from it, not from a second timer. |
+| `playScore(live, liveScore, { loop, atSec, onSection })` | Play a `felucca/live-score@1` file (`felucca live-score`, see `arrangements.md`): the arrangement's setup and compiled events, frame for frame what `felucca render` renders. Returns `{ beat, harmony, stop() }`; `harmony` is the chord sounding now, for a live voice to stay in key. |
+| `startFelucca({ context, destination })` | Several feluccas on one AudioContext: each is a full four-part felucca; `close()` leaves a shared context open. |
+| `flush(parts?)` | Drop queued commands not yet played (before a track switch). |
 | `analyser`, `output`, `setMuted(bool)`, `stats`, `panic()`, `close()` | The analyser listens before the output gain, so a muted synth still drives visuals. `stats.renderMs` is audio-thread time spent per second. |
 
 ## Limits
+
+- Timers stall in hidden tabs while the audio clock runs on: `startStepClock` and `playScore` skip steps and events that came due meanwhile instead of playing them all at once.
+- Types: `felucca-live.d.ts` beside the module.
 
 - 48 kHz only. A browser that refuses a 48 kHz AudioContext gets a clear error from `startFelucca`.
 - Built-in engines only: custom JS engines (`--engine`) run in Node, not in the worklet.

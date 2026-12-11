@@ -1,0 +1,35 @@
+{
+  "schema": "felucca/arrangement@1",
+  "name": "Lightsail on felucca",
+  "score": "./lightsail.score.json",
+  "fx": { "delaySync": "3/16", "delayFeedback": 35, "reverbSize": 70, "reverbDamp": 40 },
+  "parts": {
+    "drums": {
+      "tracks": [
+        { "track": "kick", "note": "kick" },
+        { "track": "snare", "note": "snare" },
+        { "track": "hat", "note": "chh" }
+      ],
+      "engine": "DRUM",
+      "preset": "CLUB 909",
+      "gainDb": -4
+    },
+    "bass": { "tracks": ["bass"], "engine": "FM6", "preset": "DX BASS", "gainDb": -3 },
+    "strings": {
+      "tracks": ["strings"],
+      "engine": "ANALOG",
+      "preset": "STRINGS",
+      "gainDb": -9,
+      "pan": -0.2,
+      "sends": { "chorus": 30, "reverb": 35 }
+    },
+    "bells": {
+      "tracks": ["arp", "lead", "bell"],
+      "engine": "FM6",
+      "preset": "GLASS BELL",
+      "gainDb": -11,
+      "pan": 0.25,
+      "sends": { "delay": 25, "reverb": 30 }
+    }
+  }
+}

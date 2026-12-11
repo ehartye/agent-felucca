@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import type { Command } from 'commander';
 import { collectRepeatable, createCliRegistry, type CliIo } from '../cli.ts';
 import { MAX_DC_OFFSET } from '../engine-sdk/verify.ts';
@@ -55,7 +55,7 @@ export function registerCheckCommand(program: Command, io: CliIo): void {
         enginesDir: opts.enginesDir,
       });
 
-      const rendered = renderDocument(parsedJson, registry);
+      const rendered = renderDocument(parsedJson, registry, { baseDir: dirname(resolvedIn) });
       const { metrics } = rendered;
 
       if (!metrics.nonSilent) {
@@ -91,6 +91,7 @@ export function registerCheckCommand(program: Command, io: CliIo): void {
         document: rendered.document,
         finite: true,
         ...metrics,
+        ...(rendered.arrangement ? { arrangement: rendered.arrangement } : {}),
       });
     });
 }

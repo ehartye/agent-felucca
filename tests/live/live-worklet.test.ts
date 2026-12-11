@@ -163,7 +163,7 @@ describe('felucca live command scaling matches the CLI renderer', () => {
     );
     const expected = {
       mix: tracks.map((t, i) => live.mixCommand(0, i, t.gainDb, t.pan).slice(2)),
-      lfo: tracks.map((t, i) => [...live.lfoCommand(0, i, t.lfo).slice(2), 1]),
+      lfo: tracks.map((t, i) => [...live.lfoCommand(0, i, t.lfo as import('../../runtime/browser/felucca-live.js').LfoSettings).slice(2), 1]),
       send: tracks.map((t, i) => live.sendCommand(0, i, t.sends.chorus / 100, t.sends.delay / 100, t.sends.reverb / 100).slice(2)),
       fx: [live.fxCommand(0, { delayMs: fx.delayTimeMs, feedback: fx.delayFeedback / 100, size: fx.reverbSize / 100, damp: fx.reverbDamp / 100 }).slice(2)],
     };
