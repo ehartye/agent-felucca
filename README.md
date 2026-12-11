@@ -42,6 +42,17 @@ Listen to pre-rendered 4-track groovebox patterns and custom Float32 JS engine d
 
 > **Companion workflow:** Hand off rendered 48 kHz WAVs directly to `agent-beeps` for LUFS loudness matching, spectral `look` inspection, hybrid sample-library layering, and preference-learned LAN auditions.
 
+## Play Live in a Browser (0.3.0)
+
+`runtime/browser/felucca-live.js` plays `felucca.wasm` in real time from an AudioWorklet: four parts, all nine engines and presets, LFO and effects, sample-for-sample the same as the CLI. GitHub Pages serves it with the WASM at `https://ehartye.github.io/agent-felucca/live/felucca-live.js` (CORS-enabled), with a keyboard demo at [ehartye.github.io/agent-felucca/live](https://ehartye.github.io/agent-felucca/live/). See [skills/felucca-synth/references/live-browser.md](skills/felucca-synth/references/live-browser.md).
+
+```js
+import { startFelucca } from 'https://ehartye.github.io/agent-felucca/live/felucca-live.js';
+const live = await startFelucca();          // from a click: browsers need a gesture for audio
+live.voice(0, 'phys', 'TEMPLE BELL', { reverb: 0.4 });
+live.note(0, 67, 100, 1.2);
+```
+
 ## CLI Commands
 
 Every command prints valid JSON on stdout (add `--pretty` for indented output). Failures print a single-line JSON error `{"error":{"code","category","retryable","message","pointer?","hint?","received?"}}` on stderr.

@@ -243,6 +243,13 @@ export async function buildSite(options = {}) {
   copyFileSync(join(REPO_ROOT, 'LICENSE'), join(outDir, 'LICENSE'));
   writeFileSync(join(outDir, '.nojekyll'), '', 'utf8');
 
+  // Live browser host: real-time felucca.wasm from an AudioWorklet, plus its keyboard demo page.
+  const liveDir = join(outDir, 'live');
+  mkdirSync(liveDir, { recursive: true });
+  for (const liveName of ['felucca-live.js', 'felucca-live-worklet.js', 'index.html']) {
+    copyFileSync(join(REPO_ROOT, 'runtime', 'browser', liveName), join(liveDir, liveName));
+  }
+
   // Copy custom engine source module for visitor download
   const customEngineFilename = basename(customEngineAbs);
   copyFileSync(customEngineAbs, join(recipesDir, customEngineFilename));
@@ -349,7 +356,7 @@ export function verifySiteDist(outDir) {
   const errors = [];
   const absOut = resolve(outDir);
 
-  for (const req of ['.nojekyll', 'LICENSE', 'index.html', 'style.css', 'app.js', 'wasm-browser.js', 'catalog.json', 'wasm/felucca.wasm']) {
+  for (const req of ['.nojekyll', 'LICENSE', 'index.html', 'style.css', 'app.js', 'wasm-browser.js', 'catalog.json', 'wasm/felucca.wasm', 'live/felucca-live.js', 'live/felucca-live-worklet.js', 'live/index.html']) {
     if (!existsSync(join(absOut, req))) {
       errors.push(`Missing required file: ${req}`);
     }
