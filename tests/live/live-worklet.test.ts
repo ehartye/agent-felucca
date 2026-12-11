@@ -129,3 +129,62 @@ describe('felucca live AudioWorklet host', () => {
     for (const [name, note] of Object.entries(live.DRUM)) expect(DRUM_NOTE_ALIASES[name]).toBe(note);
   });
 });
+
+describe('felucca live command scaling matches the CLI renderer', () => {
+  it('sends the same mix, LFO, sends and fx integers the CLI sends for a felucca/pattern@1 file', async () => {
+    const { renderDocument } = await import('../../src/render/render.ts');
+    const { EngineRegistry } = await import('../../src/engine/registry.ts');
+    const live = await import('../../runtime/browser/felucca-live.js');
+    const registry = await EngineRegistry.create();
+    const calls: Record<string, number[][]> = { mix: [], lfo: [], send: [], fx: [] };
+    const host = registry.wasmHost as unknown as Record<string, (...a: number[]) => void>;
+    for (const [method, key] of [['setPartMix', 'mix'], ['setPartLfo', 'lfo'], ['setPartFx', 'send'], ['setFxParams', 'fx']] as const) {
+      const orig = host[method].bind(host);
+      host[method] = (...args: number[]) => {
+        calls[key].push(args);
+        orig(...args);
+      };
+    }
+    const tracks = [
+      { engine: 'ANALOG', gainDb: -4.5, pan: -0.35, lfo: { wave: 'tri', rateHz: 5.3, depth: 37.5, target: 'cutoff' }, sends: { chorus: 33, delay: 17, reverb: 71 } },
+      { engine: 'FM6', gainDb: 3, pan: 0.8, lfo: { wave: 'sh', rateHz: 0.07, depth: -127, target: 'pan' }, sends: { chorus: 100, delay: 1, reverb: 0.5 } },
+      { engine: 'PHYS', gainDb: -30, pan: 0, lfo: { wave: 'sine', rateHz: 39.9, depth: 0.25, target: 'pitch' }, sends: { chorus: 0, delay: 90, reverb: 12 } },
+    ];
+    const fx = { delayTimeMs: 433, delayFeedback: 87, reverbSize: 64, reverbDamp: 29 };
+    renderDocument(
+      {
+        schema: 'felucca/pattern@1',
+        name: 'parity',
+        bpm: 120,
+        fx,
+        tracks: Object.fromEntries(tracks.map((t, i) => [`t${i}`, { ...t, steps: [{ note: 60 }] }])),
+      },
+      registry,
+    );
+    const expected = {
+      mix: tracks.map((t, i) => live.mixCommand(0, i, t.gainDb, t.pan).slice(2)),
+      lfo: tracks.map((t, i) => [...live.lfoCommand(0, i, t.lfo).slice(2), 1]),
+      send: tracks.map((t, i) => live.sendCommand(0, i, t.sends.chorus / 100, t.sends.delay / 100, t.sends.reverb / 100).slice(2)),
+      fx: [live.fxCommand(0, { delayMs: fx.delayTimeMs, feedback: fx.delayFeedback / 100, size: fx.reverbSize / 100, damp: fx.reverbDamp / 100 }).slice(2)],
+    };
+    expect(calls.mix).toEqual(expected.mix);
+    expect(calls.lfo.map((c) => c.map(Number))).toEqual(expected.lfo);
+    expect(calls.send).toEqual(expected.send);
+    expect(calls.fx).toEqual(expected.fx);
+  });
+
+  it('lists engine parameters with their real indexes and labels for param()', async () => {
+    const live = await import('../../runtime/browser/felucca-live.js');
+    const ex = (await WebAssembly.instantiate(readFileSync(join(ROOT, 'runtime', 'wasm', 'felucca.wasm')), {})).instance.exports as Record<string, (...a: number[]) => number> & { memory: WebAssembly.Memory };
+    ex.fl_init(48000);
+    const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.fl_engine_meta_json() >>> 0, ex.fl_engine_meta_len() >>> 0)));
+    const engines = live.parseEngineMeta(meta);
+    expect(engines.map((e: { index: number }) => e.index)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    const analog = engines[0];
+    const cut = analog.params.find((p: { label: string }) => p.label === 'CUT');
+    expect(cut).toMatchObject({ index: 11, min: 0, max: 127 });
+    expect(analog.params[0]).toMatchObject({ index: live.P.E0, label: 'WAVE', names: ['SAW', 'SQR', 'TRI', 'SIN', 'PWM', 'SYNC', 'SUB'] });
+    expect(engines[6].presets).toContain('GLASS BELL');
+    expect(engines[8].presets).toContain('CLUB 909');
+  });
+});
