@@ -83,9 +83,9 @@ describe('felucca CLI', () => {
 
     const payload = res.out as Record<string, unknown>;
     expect(payload).toBeDefined();
-    expect(payload.version).toBe('0.3.1');
+    expect(payload.version).toBe('0.4.0');
     expect(payload.sampleRate).toBe(48000);
-    expect(payload.schemas).toEqual(['felucca/patch@1', 'felucca/pattern@1']);
+    expect(payload.schemas).toEqual(['felucca/patch@1', 'felucca/pattern@1', 'felucca/arrangement@1']);
     expect(payload.wasmSha256).toMatch(/^[0-9a-f]{64}$/);
 
     const engines = payload.engines as Array<{ id: string; name: string }>;

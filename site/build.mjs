@@ -246,7 +246,7 @@ export async function buildSite(options = {}) {
   // Live browser host: real-time felucca.wasm from an AudioWorklet, plus its keyboard demo page.
   const liveDir = join(outDir, 'live');
   mkdirSync(liveDir, { recursive: true });
-  for (const liveName of ['felucca-live.js', 'felucca-live-worklet.js', 'index.html']) {
+  for (const liveName of ['felucca-live.js', 'felucca-live.d.ts', 'felucca-live-worklet.js', 'index.html']) {
     copyFileSync(join(REPO_ROOT, 'runtime', 'browser', liveName), join(liveDir, liveName));
   }
 

@@ -17,6 +17,7 @@ import { registerEngineCommands } from './commands/engine.ts';
 import { registerEnginesCommand } from './commands/engines.ts';
 import { registerPreviewCommand } from './commands/preview.ts';
 import { registerRenderCommand } from './commands/render.ts';
+import { registerLiveScoreCommand } from './commands/live-score.ts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..');
@@ -69,6 +70,7 @@ export function buildProgram(io: CliIo): Command {
   registerEnginesCommand(program, io);
   registerRenderCommand(program, io);
   registerCheckCommand(program, io);
+  registerLiveScoreCommand(program, io);
   registerEngineCommands(program, io);
   registerPreviewCommand(program, io);
 

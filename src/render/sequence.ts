@@ -40,6 +40,23 @@ export type SequenceEvent =
       readonly trackIndex: number;
       readonly order: 3;
       readonly type: 'allNotesOff';
+    }
+  | {
+      readonly frame: number;
+      readonly trackIndex: number;
+      readonly order: 1;
+      readonly type: 'mix';
+      readonly gainQ15: number;
+      readonly panQ15: number;
+    }
+  | {
+      readonly frame: number;
+      readonly trackIndex: number;
+      readonly order: 1;
+      readonly type: 'send';
+      readonly chorusQ15: number;
+      readonly delayQ15: number;
+      readonly reverbQ15: number;
     };
 
 export interface CompiledTrackConfig {
@@ -87,7 +104,7 @@ function estimateReleaseTailSec(tracks: readonly CompiledTrackConfig[]): number 
   return Math.max(0.25, Math.min(2.5, rawSec));
 }
 
-function estimateEffectiveTailSec(
+export function estimateEffectiveTailSec(
   tracks: readonly CompiledTrackConfig[],
   fx: ValidatedFx | undefined,
 ): number {
@@ -111,7 +128,7 @@ function estimateEffectiveTailSec(
   return Math.min(4.0, Math.max(baseTailSec, chorusTailSec, delayTailSec, reverbTailSec));
 }
 
-function buildTrackBaselineParams(track: CompiledTrackConfig): Map<number, number> {
+export function buildTrackBaselineParams(track: CompiledTrackConfig): Map<number, number> {
   const baseline = new Map<number, number>();
   for (const desc of track.engineMeta.params) {
     baseline.set(desc.index, desc.def);
@@ -141,11 +158,13 @@ function eventTieBreakKey(ev: SequenceEvent): number {
     case 'noteOn':
       return ev.note;
     case 'allNotesOff':
+    case 'mix':
+    case 'send':
       return 0;
   }
 }
 
-function sortEvents(events: SequenceEvent[]): SequenceEvent[] {
+export function sortEvents(events: SequenceEvent[]): SequenceEvent[] {
   return events.sort(
     (a, b) =>
       a.frame - b.frame ||
