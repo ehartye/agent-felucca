@@ -1,7 +1,7 @@
 ---
 name: felucca-synth
-description: Inspect Felucca synth engines, author strict JSON patches (felucca/patch@1) and 4-track groovebox patterns (felucca/pattern@1) with LFO modulation and stereo FX, verify and render canonical 48 kHz stereo WAVs, preview them on the LAN, and hand them off to agent-beeps.
-when_to_use: Use when synthesizing bass, leads, chords, organs, chiptune, phase-distortion, FM electric pianos/bells, plucked/bowed physical models, or synthesized 808/909 drum beats with agent-felucca, inspecting the 9 built-in engines (ANALOG, PHASE, LOFI, TRIO, WHEEL, NOISE, FM6, PHYS, DRUM), configuring LFO or chorus/delay/reverb FX, checking or rendering felucca JSON patches/patterns, serving WAV previews via felucca preview, or handing 48 kHz WAVs to agent-beeps.
+description: Design environmental sound and game SFX layers, listen to renders and choose between Felucca and Beeps. Inspect Felucca synth engines, author strict JSON patches (felucca/patch@1) and 4-track groovebox patterns (felucca/pattern@1) with LFO modulation and stereo FX, verify and render canonical 48 kHz stereo WAVs, preview them on the LAN, and hand them off to agent-beeps.
+when_to_use: Use when designing wind, rain, machinery, energy weapons, psionic blasts, explosion tails, ringing metal or impact layers, synthesizing bass, leads, chords, organs, chiptune, phase-distortion, FM electric pianos/bells, plucked/bowed physical models, or synthesized 808/909 drum beats with agent-felucca, inspecting the 9 built-in engines (ANALOG, PHASE, LOFI, TRIO, WHEEL, NOISE, FM6, PHYS, DRUM), configuring LFO or chorus/delay/reverb FX, checking or rendering felucca JSON patches/patterns, serving WAV previews via felucca preview, or handing 48 kHz WAVs to agent-beeps.
 ---
 
 # agent-felucca synthesis workflow
@@ -13,6 +13,14 @@ node "<absolute-plugin-root>/scripts/run-managed.js" <command>
 ```
 
 If the launcher reports a missing or drifted runtime, run the `felucca-setup` skill first.
+
+## Environmental sound and combat effects
+
+Read [effects by ear](references/effects.md) before picking an engine. Use Felucca for a
+moving texture or playable resonator. Use Beeps for timed attacks, debris, variants and
+final mix checks. A single tool is enough when it covers the cue. Listen to the actual
+render if audio input is available. Otherwise label the result measured only and supply
+a listening file. Keep owner approval separate.
 
 ## Workflow
 
@@ -52,7 +60,7 @@ If the launcher reports a missing or drifted runtime, run the `felucca-setup` sk
    `felucca render` outputs canonical 48 kHz stereo RIFF/WAVE files that `agent-beeps` decodes natively (zero FFmpeg, zero resampling):
    - Measure loudness/true-peak/spectrum: `beeps analyze out/sound.wav`
    - Compare iterations: `beeps compare out/a.wav out/b.wav` or `beeps diff out/a.wav out/b.wav`
-   - Import as a sample source for layering drums/FX: `beeps sample import out/sound.wav --name <slug>`
+   - Import as a sample source for layering drums/FX: `beeps sample import out/sound.wav --origin "Felucca render"` then use its `normalizedId` with `beeps sample prepare` and put `--name <slug>`
 
 ## Done bar
 
