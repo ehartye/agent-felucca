@@ -670,3 +670,15 @@ describe('Offline Renderer (WASM, JS, Mixed, File I/O)', () => {
     expect(mixedFx.metrics.samplePeakDb).toBeLessThanOrEqual(-1.0 + 1e-4);
   });
 });
+
+it('renders the environmental and metal examples in the synth skill', async () => {
+  const guide = readFileSync(resolve(REPO_ROOT, 'skills/felucca-synth/references/effects.md'), 'utf8');
+  const examples = [...guide.matchAll(/```json\s+([\s\S]*?)```/g)].map(m => JSON.parse(m[1]));
+  expect(examples.map(p => p.name)).toEqual(expect.arrayContaining(['draft', 'aura']));
+  const registry = await EngineRegistry.create();
+  for (const patch of examples) {
+    const { metrics } = renderDocument(patch, registry);
+    expect(metrics).toMatchObject({ sampleRate: 48000, channels: 2, nonSilent: true, clippedSamples: 0 });
+    if (patch.name === 'aura') expect(metrics.durationSec).toBeGreaterThanOrEqual(0.62);
+  }
+});
